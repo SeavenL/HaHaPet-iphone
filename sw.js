@@ -1,5 +1,5 @@
 /* HaHa Baby v2 - Offline Service Worker (CACHE_NAME bumped to v2) */
-const CACHE_NAME = 'hahababy-v9-pwa-2';
+const CACHE_NAME = 'hahababy-v9-pwa-3';
 const ASSETS = [
   './',
   './index.html',

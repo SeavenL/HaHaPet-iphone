@@ -1,4 +1,4 @@
-/* HaHa Baby v2 - Apple HIG Thumb-Friendly iPhone PWA Game Loop */
+/* HaHa Baby v3 - Apple HIG Thumb-Friendly iPhone PWA Game Loop */
 (function () {
   const D = window.HAHA_DATA;
   const A = window.HAHA_AUDIO;
@@ -87,6 +87,8 @@
     kinder_tower_h: 1,
     kinder_beat_x: 50,
     kinder_beat_dir: 3,
+    slide: { phase: 'climb', climb: 0, lane: 1, score: 0, combo: 0, time: 1500, items: [], spawn: 22 },
+    seesaw: { angle: 0, target: 0, beat: 128, dir: 3, score: 0, combo: 0, time: 1500, feedback: '', fbTimer: 0 },
     scooter: { y: 0, vy: 0, score: 0, time: 1800, obs: [], coins: [] },
     catchGame: { x: 110, score: 0, time: 1500, items: [], spawn: 20 },
     rps: { p: -1, c: -1, anim: 0, msg: '选一个出拳吧！' },
@@ -158,7 +160,7 @@
 
   function syncDock() {
     dockHome.classList.toggle('active', st.scene === 0 && st.ui_mode !== 'park' && st.ui_mode !== 'shop');
-    dockPark.classList.toggle('active', st.scene === 1 || st.ui_mode === 'park' || st.ui_mode === 'kinder' || st.ui_mode === 'scooter' || st.ui_mode === 'catch' || st.ui_mode === 'rps' || st.ui_mode === 'dice');
+    dockPark.classList.toggle('active', st.scene === 1 || st.ui_mode === 'park' || st.ui_mode === 'kinder' || st.ui_mode === 'slide' || st.ui_mode === 'seesaw' || st.ui_mode === 'scooter' || st.ui_mode === 'catch' || st.ui_mode === 'rps' || st.ui_mode === 'dice');
     dockShop.classList.toggle('active', st.scene === 2 || st.ui_mode === 'shop');
     if (save.lamp_off) {
       dockLampIco.textContent = '💡';
@@ -192,7 +194,7 @@
   function syncMusic() {
     if (st.ui_mode === 'bye') return;
     if (save.sleeping) A.playMusic('sleep');
-    else if (st.scene === 1 || st.ui_mode === 'scooter' || st.ui_mode === 'catch' || st.ui_mode === 'kinder') A.playMusic('park');
+    else if (st.scene === 1 || st.ui_mode === 'slide' || st.ui_mode === 'seesaw' || st.ui_mode === 'scooter' || st.ui_mode === 'catch' || st.ui_mode === 'kinder') A.playMusic('park');
     else if (st.scene === 2) A.playMusic('shop');
     else A.playMusic('home');
   }
@@ -660,6 +662,87 @@
     renderUI();
   }
 
+  function startSlide() {
+    st.slide = { phase: 'climb', climb: 0, lane: 1, score: 0, combo: 0, time: 1500, items: [], spawn: 20 };
+    A.playVoice('park_slide');
+    A.playSfx('click');
+    go('slide');
+  }
+
+  function slideClimbStep() {
+    const sg = st.slide;
+    if (st.ui_mode !== 'slide' || sg.phase !== 'climb') return;
+    sg.climb = Math.min(100, sg.climb + 20);
+    A.playSfx('click');
+    A.haptic(8);
+    burst(128, 130 - sg.climb * 0.85, 'star', 3, '#FFE066');
+    if (sg.climb >= 100) {
+      sg.phase = 'glide';
+      sg.time = 1500;
+      sg.spawn = 16;
+      sg.items = [];
+      A.playSfx('win');
+      say('咻——滑滑梯出发咯！');
+      renderUI();
+    }
+  }
+
+  function slideMoveLane(dir) {
+    const sg = st.slide;
+    if (st.ui_mode !== 'slide' || sg.phase !== 'glide') return;
+    sg.lane = clamp(sg.lane + dir, 0, 2);
+    A.playSfx('click');
+    A.haptic(6);
+  }
+
+  function startSeesaw() {
+    st.seesaw = { angle: -0.18, target: -0.18, beat: 46, dir: 3.1, score: 0, combo: 0, time: 1500, feedback: '看准金黄区按下！', fbTimer: 90 };
+    A.playVoice('park_seesaw');
+    A.playSfx('click');
+    go('seesaw');
+  }
+
+  function seesawPress() {
+    const ss = st.seesaw;
+    if (st.ui_mode !== 'seesaw') return;
+    const dist = Math.abs(ss.beat - 128);
+    ss.target = ss.target < 0 ? 0.24 : -0.24;
+    if (dist <= 15) {
+      ss.combo++;
+      const pts = 20 + Math.min(30, ss.combo * 4);
+      ss.score += pts;
+      save.coins += 2;
+      save.mood = clamp(save.mood + 2, 0, 100);
+      save.affection = clamp(save.affection + 1, 0, 100);
+      ss.feedback = '✨ 完美连击 +' + pts + ' (+2币)';
+      ss.fbTimer = 46;
+      burst(ss.target < 0 ? 64 : 192, 86, 'heart', 6, '#FF7BA3');
+      burst(128, 70, 'star', 5, '#FFD166');
+      A.playSfx('win');
+      A.haptic(14);
+    } else if (dist <= 36) {
+      ss.combo++;
+      ss.score += 12;
+      save.coins += 1;
+      save.mood = clamp(save.mood + 1, 0, 100);
+      ss.feedback = '🎵 好棒！+12 (+1币)';
+      ss.fbTimer = 40;
+      burst(ss.target < 0 ? 64 : 192, 92, 'note', 4, '#FFE066');
+      A.playSfx('coin');
+      A.haptic(8);
+    } else {
+      ss.combo = 0;
+      ss.score += 4;
+      ss.feedback = '加油，再踩准一点~';
+      ss.fbTimer = 36;
+      A.playSfx('pet');
+    }
+    const scEl = document.getElementById('seesaw-score-val');
+    if (scEl) scEl.textContent = ss.score;
+    const cbEl = document.getElementById('seesaw-combo-val');
+    if (cbEl) cbEl.textContent = ss.combo;
+  }
+
   function startScooter() {
     st.scooter = { y: 0, vy: 0, score: 0, time: 1800, obs: [{ x: 260 }], coins: [{ x: 180, y: 128, taken: false }] };
     save.scooter_plays = (save.scooter_plays || 0) + 1;
@@ -723,6 +806,81 @@
     pointerDown = true;
     const pt = canvasPos(ev);
     if (st.ui_mode === 'clean' || st.ui_mode === 'bath') { doScrub(pt.x, pt.y); return; }
+    if (st.ui_mode === 'slide') {
+      if (st.slide.phase === 'climb') slideClimbStep();
+      else st.slide.lane = pt.x < 96 ? 0 : (pt.x > 160 ? 2 : 1);
+      return;
+    }
+    if (st.ui_mode === 'seesaw') { seesawPress(); return; }
+    if (st.ui_mode === 'slide' && st.slide.phase === 'glide') {
+      const sg = st.slide;
+      sg.time--;
+      if (--sg.spawn <= 0) {
+        sg.spawn = Math.max(16, 30 - Math.floor((1500 - sg.time) / 220));
+        const r = Math.random();
+        const kind = r < 0.22 ? 'obs' : (r < 0.50 ? 'star' : (r < 0.78 ? 'coin' : 'flower'));
+        sg.items.push({ lane: Math.floor(Math.random() * 3), y: 12, vy: 2.3 + Math.random() * 0.9, kind });
+      }
+      const laneX = [74, 128, 182];
+      for (let i = sg.items.length - 1; i >= 0; i--) {
+        const it = sg.items[i];
+        it.y += it.vy;
+        if (it.lane === sg.lane && Math.abs(it.y - 144) < 20) {
+          if (it.kind === 'obs') {
+            sg.combo = 0;
+            sg.score = Math.max(0, sg.score - 5);
+            A.playSfx('soft_err');
+            burst(laneX[it.lane], it.y, 'steam', 3, '#FFF');
+          } else {
+            sg.combo++;
+            const gain = it.kind === 'star' ? 12 : (it.kind === 'flower' ? 10 : 8);
+            sg.score += gain + Math.min(20, sg.combo * 2);
+            if (it.kind === 'coin') save.coins += 2;
+            else save.coins += 1;
+            burst(laneX[it.lane], it.y, it.kind === 'flower' ? 'heart' : 'star', 5, '#FFD166');
+            A.playSfx('coin');
+          }
+          const scEl = document.getElementById('slide-score-val');
+          if (scEl) scEl.textContent = sg.score;
+          const cbEl = document.getElementById('slide-combo-val');
+          if (cbEl) cbEl.textContent = sg.combo;
+          sg.items.splice(i, 1);
+        } else if (it.y > 196) {
+          sg.items.splice(i, 1);
+        }
+      }
+      if (sg.time <= 0) {
+        if (sg.score > (save.slide_high_score || 0)) save.slide_high_score = sg.score;
+        save.mood = clamp(save.mood + 12, 0, 100);
+        addSkillXp(1, 5);
+        A.playSfx('win');
+        showToast('滑滑梯结算！得分 ' + sg.score + ' · 运动技能 +5 XP 🎉');
+        autoSave(true); go('park');
+      }
+    }
+
+    if (st.ui_mode === 'seesaw') {
+      const ss = st.seesaw;
+      ss.time--;
+      ss.angle += (ss.target - ss.angle) * 0.14;
+      ss.beat += ss.dir;
+      if (ss.beat >= 216) { ss.beat = 216; ss.dir = -Math.abs(ss.dir); }
+      if (ss.beat <= 40) { ss.beat = 40; ss.dir = Math.abs(ss.dir); }
+      if (ss.fbTimer > 0) {
+        ss.fbTimer--;
+        if (ss.fbTimer === 0) ss.feedback = '';
+      }
+      if (ss.time <= 0) {
+        if (ss.score > (save.seesaw_high_score || 0)) save.seesaw_high_score = ss.score;
+        save.mood = clamp(save.mood + 12, 0, 100);
+        save.affection = clamp(save.affection + 5, 0, 100);
+        addGrowthXp(5);
+        A.playSfx('win');
+        showToast('跷跷板结算！得分 ' + ss.score + ' · 亲密度 +5 🎉');
+        autoSave(true); go('park');
+      }
+    }
+
     if (st.ui_mode === 'scooter') { if (st.scooter.y <= 2) st.scooter.vy = 5.4; A.playSfx('click'); return; }
     if (st.ui_mode === 'catch') { st.catchGame.x = clamp(pt.x, 24, 232); return; }
     if (st.ui_mode === 'candle') { blowCandleStep(); return; }
@@ -888,7 +1046,7 @@
     if (st.ui_mode === 'title') {
       html = '<div class="title-panel">' +
         '<div class="title-logo">哈哈宝贝 HaHa Baby</div>' +
-        '<div class="title-sub">v2 圆润绘本插画版 · 真实 28 句原声</div>' +
+        '<div class="title-sub">v3 圆润绘本插画版 · 真实 28 句原声</div>' +
         '<button class="start-big-btn" id="btn-start-game">▶ 开始陪伴哈哈</button>' +
         '<div class="muted-text">自动双备份存档 · 上屏家具与哈哈都能直接点哦</div>' +
         '</div>';
@@ -958,8 +1116,8 @@
     } else if (st.ui_mode === 'park') {
       html = headerHtml('🎡 阳光游乐园', 'main') + hudHtml() +
         '<div class="btn-grid">' +
-        '<button class="ds-btn pink" id="btn-slide"><span class="ico">🛝</span>滑滑梯</button>' +
-        '<button class="ds-btn gold" id="btn-seesaw"><span class="ico">⚖️</span>跷跷板</button>' +
+        '<button class="ds-btn pink" id="btn-slide"><span class="ico">🛝</span>滑滑梯<small>高分' + (save.slide_high_score || 0) + '</small></button>' +
+        '<button class="ds-btn gold" id="btn-seesaw"><span class="ico">⚖️</span>跷跷板<small>高分' + (save.seesaw_high_score || 0) + '</small></button>' +
         '<button class="ds-btn sky" id="btn-scooter"><span class="ico">🛴</span>滑板车<small>高分' + save.scooter_high_score + '</small></button>' +
         '<button class="ds-btn mint" id="btn-catch"><span class="ico">🍰</span>接零食<small>高分' + save.catch_high_score + '</small></button>' +
         '<button class="ds-btn lav" data-go="kinder"><span class="ico">🏫</span>幼儿园<small>4个游戏</small></button>' +
@@ -970,6 +1128,26 @@
         '<span class="mini-badge">' + weatherLabel() + '</span>' +
         '<span class="mini-badge wish">🏆 猜拳胜场：' + (save.game_wins || 0) + '</span>' +
         '</div>';
+    } else if (st.ui_mode === 'slide') {
+      if (st.slide.phase === 'climb') {
+        html = headerHtml('🛝 彩虹滑滑梯 · 爬梯子', 'park') +
+          '<div class="card center">快快点按或连点大按钮爬到滑梯顶！当前高度：<b>' + Math.round(st.slide.climb) + '%</b></div>' +
+          '<button class="start-big-btn" id="btn-slide-climb" style="width:100%;min-height:60px">🪜 点按加速爬梯</button>' +
+          '<div class="card center muted-text">最高纪录：<b>' + (save.slide_high_score || 0) + '</b> 分</div>';
+      } else {
+        html = headerHtml('🛝 彩虹滑滑梯 · 冲刺中', 'park') +
+          '<div class="card center">得分：<b id="slide-score-val">' + st.slide.score + '</b> · 连击：<b id="slide-combo-val">' + st.slide.combo + '</b> · 最高：' + (save.slide_high_score || 0) + '</div>' +
+          '<div class="btn-grid cols-2">' +
+          '<button class="start-big-btn" id="btn-slide-left" style="width:100%;min-height:60px;background:linear-gradient(135deg,#72C2F5,#5599E6)">⬅️ 左滑道</button>' +
+          '<button class="start-big-btn" id="btn-slide-right" style="width:100%;min-height:60px;background:linear-gradient(135deg,#FF98BE,#F06292)">右滑道 ➡️</button>' +
+          '</div>' +
+          '<div class="card center muted-text">接住 ⭐ 🪙 🌸 涨连击，躲开 🚧 小障碍！也可直接点上屏切换滑道。</div>';
+      }
+    } else if (st.ui_mode === 'seesaw') {
+      html = headerHtml('⚖️ 阳光跷跷板', 'park') +
+        '<div class="card center">得分：<b id="seesaw-score-val">' + st.seesaw.score + '</b> · 连击：<b id="seesaw-combo-val">' + st.seesaw.combo + '</b> · 最高：' + (save.seesaw_high_score || 0) + '</div>' +
+        '<button class="start-big-btn" id="btn-seesaw-press" style="width:100%;min-height:64px">⬇️ 看准金黄区 · 压跷跷板！</button>' +
+        '<div class="card center muted-text">绿色 GOOD 弹音符 (+1币)，金黄 PERFECT 高弹连击 (+2币)！</div>';
     } else if (st.ui_mode === 'scooter') {
       html = headerHtml('🛴 滑板车冲刺', 'park') +
         '<div class="card center">分数：<b>' + st.scooter.score + '</b> · 最高：' + save.scooter_high_score + '</div>' +
@@ -1325,8 +1503,12 @@
     on('btn-sleep', toggleSleep);
     on('btn-quick-clean', function () { st.scrub_progress = 99; doScrub(110, 128); });
     on('btn-quick-bath', function () { st.scrub_progress = 99; doScrub(110, 128); });
-    on('btn-slide', function () { save.mood = clamp(save.mood + 10, 0, 100); bounce('big'); burst(60, 110, 'star', 8, '#FFD166'); A.playVoice('park_slide'); say('咻——滑滑梯真好玩！'); autoSave(); });
-    on('btn-seesaw', function () { st.park_act = 2; save.mood = clamp(save.mood + 10, 0, 100); bounce('small'); A.playVoice('park_seesaw'); say('跷跷板一高一低~'); autoSave(); });
+    on('btn-slide', startSlide);
+    on('btn-slide-climb', slideClimbStep);
+    on('btn-slide-left', function () { slideMoveLane(-1); });
+    on('btn-slide-right', function () { slideMoveLane(1); });
+    on('btn-seesaw', startSeesaw);
+    on('btn-seesaw-press', seesawPress);
     on('btn-scooter', startScooter);
     on('btn-scooter-jump', function () { if (st.scooter.y <= 2) st.scooter.vy = 5.4; A.playSfx('click'); });
     on('btn-catch', startCatch);

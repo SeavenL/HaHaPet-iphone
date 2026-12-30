@@ -61,6 +61,8 @@ window.HAHA_STORAGE = (function () {
       game_wins: 0,
       catch_high_score: 0,
       scooter_high_score: 0,
+      slide_high_score: 0,
+      seesaw_high_score: 0,
       pet_count: 0,
       candle_blows: 0,
       clean_sweeps: 0,

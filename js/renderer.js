@@ -1124,6 +1124,166 @@ window.HAHA_RENDER = (function () {
     drawPill(ctx, 128, 12, label, '#FFFDF8', '#FFD166', '#4E2E1E');
   }
 
+  function drawSlideGame(ctx, st) {
+    // Completely independent joyful rainbow slide mini-game scene!
+    const sg = st.slide || { phase: 'climb', climb: 0, lane: 1, score: 0, combo: 0, time: 1500, items: [] };
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#72C2F5');
+    sky.addColorStop(0.55, '#C9ECFF');
+    sky.addColorStop(1, '#FFF3D9');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+    // Warm sun & fluffy clouds
+    circle(ctx, 224, 30, 16, '#FFE066', '#F4B942', 1);
+    circle(ctx, 42, 34, 11, 'rgba(255,255,255,0.9)');
+    circle(ctx, 56, 30, 14, 'rgba(255,255,255,0.95)');
+    circle(ctx, 70, 34, 10, 'rgba(255,255,255,0.9)');
+
+    if (sg.phase === 'climb') {
+      // Grass base & tall colorful ladder to slide platform
+      ctx.fillStyle = '#88D494';
+      ctx.fillRect(0, 160, W, 32);
+      // Slide platform top
+      rrect(ctx, 90, 42, 116, 12, 4, '#FFD166', OUT, 1.4);
+      // Slide chute preview on right
+      ctx.beginPath();
+      ctx.moveTo(192, 54); ctx.lineTo(240, 160); ctx.lineTo(214, 160); ctx.lineTo(166, 54);
+      ctx.closePath();
+      ctx.fillStyle = '#FF8FB8'; ctx.fill(); ctx.strokeStyle = OUT; ctx.lineWidth = 1.2; ctx.stroke();
+      // Ladder rails & rungs
+      rrect(ctx, 108, 52, 6, 112, 3, '#E09F3E', OUT, 1.1);
+      rrect(ctx, 142, 52, 6, 112, 3, '#E09F3E', OUT, 1.1);
+      for (let i = 0; i < 6; i++) {
+        rrect(ctx, 112, 64 + i * 16, 32, 5, 2, ['#FF8FA3', '#FFD166', '#72C2F0', '#80ED99'][i % 4], OUT, 0.8);
+      }
+      // HaHa climbing up!
+      const hy = 140 - (sg.climb / 100) * 92;
+      ctx.save();
+      ctx.translate(128, hy);
+      ctx.scale(0.8, 0.8);
+      const svJ = st.pet_jump_y; st.pet_jump_y = 0;
+      drawHaHa(ctx, st, 0, 0);
+      st.pet_jump_y = svJ;
+      ctx.restore();
+      drawPill(ctx, 128, 12, '🪜 快快爬上滑梯顶 (' + Math.round(sg.climb) + '%)', '#FFFDF8', '#E09F3E', '#4E2E1E');
+    } else {
+      // 3-lane glossy pastel slide perspective chute
+      ctx.beginPath();
+      ctx.moveTo(56, 0); ctx.lineTo(200, 0);
+      ctx.lineTo(234, H); ctx.lineTo(22, H);
+      ctx.closePath();
+      const chG = ctx.createLinearGradient(0, 0, 0, H);
+      chG.addColorStop(0, '#FFB5CF');
+      chG.addColorStop(0.5, '#FFE0EC');
+      chG.addColorStop(1, '#FFD1E4');
+      ctx.fillStyle = chG; ctx.fill();
+      ctx.strokeStyle = '#E56B98'; ctx.lineWidth = 3; ctx.stroke();
+
+      // Animated scrolling speed lines along lane dividers
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 2;
+      const off = (st.frame * 5) % 24;
+      for (let d = 0; d < 2; d++) {
+        const tx = d === 0 ? 104 : 152;
+        const bx = d === 0 ? 92 : 164;
+        ctx.beginPath();
+        for (let t = -24 + off; t < H; t += 24) {
+          const p0 = t / H, p1 = Math.min(1, (t + 12) / H);
+          ctx.moveTo(tx + (bx - tx) * p0, t);
+          ctx.lineTo(tx + (bx - tx) * p1, t + 12);
+        }
+        ctx.stroke();
+      }
+
+      // Falling stars / coins / flowers / cones
+      const laneX = [74, 128, 182];
+      sg.items.forEach(function (it) {
+        const x = laneX[it.lane];
+        ctx.font = it.kind === 'obs' ? '20px sans-serif' : '22px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const glyph = it.kind === 'star' ? '⭐' : (it.kind === 'coin' ? '🪙' : (it.kind === 'flower' ? '🌸' : '🚧'));
+        ctx.fillText(glyph, x, it.y);
+      });
+
+      // HaHa gliding down in active lane!
+      const hx = laneX[sg.lane || 1];
+      ctx.save();
+      ctx.translate(hx, 146);
+      ctx.scale(0.86, 0.86);
+      const svJ = st.pet_jump_y; st.pet_jump_y = 0;
+      drawHaHa(ctx, st, 0, 0);
+      st.pet_jump_y = svJ;
+      ctx.restore();
+
+      const comboTxt = sg.combo > 1 ? (' · 连击×' + sg.combo) : '';
+      drawPill(ctx, 128, 8, '🛝 滑滑梯 · ' + sg.score + '分' + comboTxt + ' · ' + Math.ceil(sg.time / 60) + 's', '#FFFDF8', '#E582A5', '#4E2E1E');
+    }
+  }
+
+  function drawSeesawGame(ctx, st) {
+    // Completely independent sunny park seesaw rhythm mini-game scene!
+    const ss = st.seesaw || { angle: 0, target: 0, beat: 128, dir: 3, score: 0, combo: 0, time: 1500, feedback: '' };
+    const sky = ctx.createLinearGradient(0, 0, 0, 124);
+    sky.addColorStop(0, '#8AD4FF'); sky.addColorStop(1, '#E6F7FF');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, 124);
+    circle(ctx, 218, 28, 14, '#FFE066');
+    circle(ctx, 48, 30, 12, 'rgba(255,255,255,0.92)');
+    circle(ctx, 64, 27, 14, 'rgba(255,255,255,0.95)');
+    // Rolling grass meadow
+    ellipse(ctx, 64, 128, 92, 24, '#8DD896');
+    ellipse(ctx, 198, 128, 92, 24, '#7BCB85');
+    ctx.fillStyle = '#9BE5A3';
+    ctx.fillRect(0, 122, W, 70);
+
+    // Fulcrum triangle
+    ctx.fillStyle = '#E06D53';
+    ctx.beginPath(); ctx.moveTo(116, 134); ctx.lineTo(140, 134); ctx.lineTo(128, 114); ctx.closePath();
+    ctx.fill(); ctx.strokeStyle = OUT; ctx.lineWidth = 1.4; ctx.stroke();
+
+    // Pivoting seesaw plank with HaHa (left) & Ruirui (right)!
+    ctx.save();
+    ctx.translate(128, 114);
+    ctx.rotate(ss.angle || 0);
+    rrect(ctx, -84, -5, 168, 10, 5, '#FFD166', OUT, 1.5);
+    rrect(ctx, -78, -11, 22, 6, 3, '#FF7BA3', OUT, 1);
+    rrect(ctx, 56, -11, 22, 6, 3, '#72C2F0', OUT, 1);
+
+    // HaHa (left seat, unified drawHaHa!)
+    ctx.save();
+    ctx.translate(-66, -24);
+    ctx.scale(0.68, 0.68);
+    const svJ = st.pet_jump_y; st.pet_jump_y = 0;
+    drawHaHa(ctx, st, 0, 0);
+    st.pet_jump_y = svJ;
+    ctx.restore();
+
+    // Friend 瑞瑞 (right seat)
+    ctx.font = '26px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🐰', 66, -24);
+    ctx.restore();
+
+    drawPill(ctx, 64, 138, '哈哈', '#FFF0F5', '#E582A5', '#4E2E1E');
+    drawPill(ctx, 192, 138, '瑞瑞', '#EEF7FF', '#5DA5DE', '#4E2E1E');
+
+    // Rhythm / balance timing bar
+    rrect(ctx, 30, 160, 196, 16, 8, '#FFFFFF', OUT, 1.4);
+    // Green GOOD zone
+    rrect(ctx, 92, 161.5, 72, 13, 6, '#A7F3D0');
+    // Gold PERFECT zone
+    rrect(ctx, 114, 161.5, 28, 13, 6, '#FDE047');
+    // Moving beat cursor
+    circle(ctx, ss.beat, 168, 8.5, '#FF5C8D', '#FFFFFF', 1.8);
+
+    const comboTxt = ss.combo > 1 ? (' · ×' + ss.combo) : '';
+    drawPill(ctx, 128, 8, '⚖️ 跷跷板 · ' + ss.score + '分' + comboTxt + ' · ' + Math.ceil(ss.time / 60) + 's', '#FFFDF8', '#E09F3E', '#4E2E1E');
+    if (ss.feedback) {
+      drawPill(ctx, 128, 34, ss.feedback, '#FFFDF8', '#FF94B6', '#4E2E1E');
+    }
+  }
+
   function drawScooterGame(ctx, st) {
     const sky = ctx.createLinearGradient(0, 0, 0, 136);
     sky.addColorStop(0, '#7AC8FA'); sky.addColorStop(1, '#DFF5FF');
@@ -1201,11 +1361,27 @@ window.HAHA_RENDER = (function () {
     ch.forEach(function (c, i) {
       const cx = 42 + i * 56;
       const bounce = st.kinder_act > 0 ? Math.abs(Math.sin(st.frame * 0.14 + i)) * 6 : 0;
-      ellipse(ctx, cx, 130, 14, 4, 'rgba(62,40,28,0.14)');
-      ctx.font = '25px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(c.ico, cx, 120 - bounce);
-      drawPill(ctx, cx, 132, c.name, '#FFFDF8', c.color, '#4E2E1E');
+      if (i === 0) {
+        // Unified storybook HaHa model with real-time outfit, shoes, bag & accessories!
+        ctx.save();
+        ctx.translate(cx, 112 - bounce);
+        ctx.scale(0.68, 0.68);
+        const savedJump = st.pet_jump_y;
+        const savedSleep = st.save.sleeping;
+        st.pet_jump_y = 0;
+        st.save.sleeping = false;
+        drawHaHa(ctx, st, 0, 0);
+        st.pet_jump_y = savedJump;
+        st.save.sleeping = savedSleep;
+        ctx.restore();
+      } else {
+        ellipse(ctx, cx, 130, 14, 4, 'rgba(62,40,28,0.14)');
+        ctx.font = '25px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(c.ico, cx, 120 - bounce);
+      }
+      drawPill(ctx, cx, 134, c.name, '#FFFDF8', c.color, '#4E2E1E');
     });
 
     if (st.kinder_act === 1) {
@@ -1485,6 +1661,8 @@ window.HAHA_RENDER = (function () {
     }
 
     if (st.ui_mode === 'candle') { drawCandleScene(ctx, st); drawParticles(ctx, st.particles); ctx.restore(); return; }
+    if (st.ui_mode === 'slide') { drawSlideGame(ctx, st); drawParticles(ctx, st.particles); ctx.restore(); return; }
+    if (st.ui_mode === 'seesaw') { drawSeesawGame(ctx, st); drawParticles(ctx, st.particles); ctx.restore(); return; }
     if (st.ui_mode === 'scooter') { drawScooterGame(ctx, st); drawParticles(ctx, st.particles); ctx.restore(); return; }
     if (st.ui_mode === 'catch') { drawCatchGame(ctx, st); drawParticles(ctx, st.particles); ctx.restore(); return; }
     if (st.ui_mode === 'kinder') { drawKindergarten(ctx, st); drawParticles(ctx, st.particles); ctx.restore(); return; }

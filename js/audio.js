@@ -1,4 +1,4 @@
-/* HaHa Baby v2 - Web Audio API Engine with Real WAV BGM, 28 Voice Clips & Background Recovery */
+/* HaHa Baby v3 - Web Audio API Engine (16-bit Zero-Noise BGM + Smooth LPF + 28 Denoised Voice Clips) */
 window.HAHA_AUDIO = (function () {
   let ctx = null;
   let unlocked = false;
@@ -11,6 +11,7 @@ window.HAHA_AUDIO = (function () {
   let currentMusicKey = null;
   let musicSource = null;
   let musicGain = null;
+  let musicFilter = null;
   let voiceSource = null;
   let duckTimer = null;
   let loadingStarted = false;
@@ -20,8 +21,13 @@ window.HAHA_AUDIO = (function () {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       ctx = new AC();
+      musicFilter = ctx.createBiquadFilter();
+      musicFilter.type = 'lowpass';
+      musicFilter.frequency.value = 4200;
+      musicFilter.Q.value = 0.5;
       musicGain = ctx.createGain();
       musicGain.gain.value = muted ? 0 : bgmVol;
+      musicFilter.connect(musicGain);
       musicGain.connect(ctx.destination);
     }
     return ctx;
@@ -130,7 +136,7 @@ window.HAHA_AUDIO = (function () {
     const src = ac.createBufferSource();
     src.buffer = buf;
     src.loop = true;
-    src.connect(musicGain);
+    src.connect(musicFilter || musicGain);
     src.start(0);
     musicSource = src;
     applyMusicGain(muted ? 0 : bgmVol, 0.35);
