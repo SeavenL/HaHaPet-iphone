@@ -1,0 +1,26 @@
+{
+  "name": "哈哈宝贝 HaHa Baby v9.0",
+  "short_name": "哈哈宝贝",
+  "description": "温馨可爱双屏电子宠物养成游戏 · iPhone 离线 PWA 版",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFF0EA",
+  "theme_color": "#F7B6C8",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="哈哈宝贝">
+  <meta name="theme-color" content="#F7B6C8">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
+  <link rel="icon" type="image/png" href="assets/icon-192.png">
+  <title>哈哈宝贝 HaHa Baby v9.0</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="ds-shell" class="ds-shell">
+    <!-- Top Status Bezel -->
+    <div class="ds-top-bezel">
+      <div class="ds-speaker left"><span></span><span></span><span></span></div>
+      <div class="ds-cam-area">
+        <span class="ds-cam-dot"></span>
+        <span class="ds-led" id="power-led"></span>
+      </div>
+      <div class="ds-speaker right"><span></span><span></span><span></span></div>
+    </div>
+
+    <!-- TOP SCREEN (256x192 pixel art canvas) -->
+    <div class="ds-top-screen-frame">
+      <div class="screen-aspect">
+        <canvas id="top-canvas" width="256" height="192"></canvas>
+        <!-- Subtle top-screen quick audio badge -->
+        <button id="mute-pill" class="mute-pill" aria-label="静音开关" title="静音开关">♪</button>
+      </div>
+    </div>
+
+    <!-- DSi XL Hinge -->
+    <div class="ds-hinge">
+      <div class="hinge-pill">
+        <span class="hinge-brand">HaHa Baby v9.0</span>
+        <span class="hinge-status" id="hinge-status">第1天 · 软萌宝宝</span>
+      </div>
+      <div class="hinge-lights">
+        <span class="hinge-dot" id="save-dot" title="自动保存状态"></span>
+      </div>
+    </div>
+
+    <!-- BOTTOM SCREEN (Touch Console UI) -->
+    <div class="ds-bot-screen-frame">
+      <div id="bot-screen" class="bot-screen">
+        <!-- Dynamic HUD & Interactive Console rendered here by app.js -->
+      </div>
+    </div>
+
+    <!-- Bottom Tactile Trim -->
+    <div class="ds-bottom-trim">
+      <button class="trim-btn" id="btn-home-quick" aria-label="回卧室">🏠</button>
+      <button class="trim-btn" id="btn-save-quick" aria-label="存档">💾</button>
+      <button class="trim-btn" id="btn-bye-quick" aria-label="晚安谢幕">🌙</button>
+    </div>
+  </div>
+
+  <!-- Hidden file input for JSON save import -->
+  <input type="file" id="import-file" accept=".json,application/json" style="display:none">
+
+  <!-- Toast notification bar -->
+  <div id="ui-toast" class="ui-toast hidden"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/mic.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
