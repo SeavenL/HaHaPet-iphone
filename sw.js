@@ -1,5 +1,5 @@
-/* HaHa Baby v9.0 - Offline Service Worker */
-const CACHE_NAME = 'hahababy-v9-pwa-1';
+/* HaHa Baby v2 - Offline Service Worker (CACHE_NAME bumped to v2) */
+const CACHE_NAME = 'hahababy-v9-pwa-2';
 const ASSETS = [
   './',
   './index.html',
@@ -51,29 +51,50 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(ASSETS))
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (event) => {
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((resp) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  const isCode = /\.(html|css|js|json)(\?.*)?$/i.test(url.pathname) || url.pathname.endsWith('/');
+
+  if (isCode) {
+    // Network-first for app shell so GitHub Pages updates appear immediately on iPhone
+    event.respondWith(
+      fetch(req).then((resp) => {
         if (resp && resp.status === 200 && resp.type === 'basic') {
           const clone = resp.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+          caches.open(CACHE_NAME).then((c) => c.put(req, clone));
         }
         return resp;
-      }).catch(() => cached);
-    })
-  );
+      }).catch(() => caches.match(req))
+    );
+  } else {
+    // Cache-first for heavy audio & image assets for instant offline playback
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((resp) => {
+          if (resp && resp.status === 200 && resp.type === 'basic') {
+            const clone = resp.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, clone));
+          }
+          return resp;
+        }).catch(() => cached);
+      })
+    );
+  }
 });

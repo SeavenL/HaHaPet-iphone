@@ -1,7 +1,7 @@
 {
-  "name": "哈哈宝贝 HaHa Baby v9.0",
+  "name": "哈哈宝贝 HaHa Baby v2",
   "short_name": "哈哈宝贝",
-  "description": "温馨可爱双屏电子宠物养成游戏 · iPhone 离线 PWA 版",
+  "description": "圆润绘本插画风双屏电子宠物养成 · iPhone 离线 PWA v2 版",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

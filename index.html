@@ -12,11 +12,17 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
   <link rel="icon" type="image/png" href="assets/icon-192.png">
-  <title>哈哈宝贝 HaHa Baby v9.0</title>
+  <title>哈哈宝贝 HaHa Baby v2</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div id="ds-shell" class="ds-shell">
+    <!-- Dismissible First-Time Safari Install Tip -->
+    <div id="safari-tip" class="safari-tip hidden">
+      <span>📲 点底部分享 → 添加到主屏幕，全屏离线更好玩</span>
+      <button id="safari-tip-close" class="safari-tip-close" aria-label="关闭提示">✕</button>
+    </div>
+
     <!-- Top Status Bezel -->
     <div class="ds-top-bezel">
       <div class="ds-speaker left"><span></span><span></span><span></span></div>
@@ -27,45 +33,59 @@
       <div class="ds-speaker right"><span></span><span></span><span></span></div>
     </div>
 
-    <!-- TOP SCREEN (256x192 pixel art canvas) -->
+    <!-- TOP SCREEN (512x384 HiDPI Rounded Storybook Illustration Canvas) -->
     <div class="ds-top-screen-frame">
       <div class="screen-aspect">
-        <canvas id="top-canvas" width="256" height="192"></canvas>
-        <!-- Subtle top-screen quick audio badge -->
+        <canvas id="top-canvas" width="512" height="384"></canvas>
+        <!-- Comfortable top-screen quick audio badge -->
         <button id="mute-pill" class="mute-pill" aria-label="静音开关" title="静音开关">♪</button>
       </div>
     </div>
 
-    <!-- DSi XL Hinge -->
+    <!-- DSi XL Hinge with Subtle Auto-Save Status -->
     <div class="ds-hinge">
       <div class="hinge-pill">
-        <span class="hinge-brand">HaHa Baby v9.0</span>
+        <span class="hinge-brand">HaHa Baby v2</span>
         <span class="hinge-status" id="hinge-status">第1天 · 软萌宝宝</span>
       </div>
       <div class="hinge-lights">
+        <span class="save-badge" id="save-badge">已保存</span>
         <span class="hinge-dot" id="save-dot" title="自动保存状态"></span>
       </div>
     </div>
 
-    <!-- BOTTOM SCREEN (Touch Console UI) -->
+    <!-- BOTTOM SCREEN (Apple HIG Thumb-Friendly Touch Console) -->
     <div class="ds-bot-screen-frame">
       <div id="bot-screen" class="bot-screen">
         <!-- Dynamic HUD & Interactive Console rendered here by app.js -->
       </div>
     </div>
 
-    <!-- Bottom Tactile Trim -->
-    <div class="ds-bottom-trim">
-      <button class="trim-btn" id="btn-home-quick" aria-label="回卧室">🏠</button>
-      <button class="trim-btn" id="btn-save-quick" aria-label="存档">💾</button>
-      <button class="trim-btn" id="btn-bye-quick" aria-label="晚安谢幕">🌙</button>
-    </div>
+    <!-- Large 4-Slot Bottom Dock (Apple HIG >= 56px, safe-area aware) -->
+    <nav class="bottom-dock" aria-label="主快捷栏">
+      <button class="dock-btn active" id="dock-home" aria-label="回房间">
+        <span class="dock-ico">🏠</span>
+        <span class="dock-label">回房间</span>
+      </button>
+      <button class="dock-btn" id="dock-park" aria-label="游乐园">
+        <span class="dock-ico">🎡</span>
+        <span class="dock-label">游乐园</span>
+      </button>
+      <button class="dock-btn" id="dock-shop" aria-label="超市">
+        <span class="dock-ico">🛒</span>
+        <span class="dock-label">超市</span>
+      </button>
+      <button class="dock-btn" id="dock-lamp" aria-label="关灯">
+        <span class="dock-ico" id="dock-lamp-ico">🌙</span>
+        <span class="dock-label" id="dock-lamp-label">关灯</span>
+      </button>
+    </nav>
   </div>
 
   <!-- Hidden file input for JSON save import -->
   <input type="file" id="import-file" accept=".json,application/json" style="display:none">
 
-  <!-- Toast notification bar -->
+  <!-- Toast notification bar (Dynamic Island safe-area aware) -->
   <div id="ui-toast" class="ui-toast hidden"></div>
 
   <script src="js/data.js"></script>

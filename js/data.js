@@ -81,11 +81,16 @@ window.HAHA_DATA = (function () {
   ];
 
   const DECOR_CATS = ['墙纸', '地毯', '摆件'];
+  const DECOR_PRESETS = [
+    { name: '奶油暖屋', ico: '🤍', wall: 0, rug: 0, prop: 0, desc: '温柔条纹 + 椭圆软毯 + 元气绿植' },
+    { name: '樱花甜心', ico: '🌸', wall: 1, rug: 2, prop: 1, desc: '飘落花瓣 + 爱心粉毯 + 抱抱小熊' },
+    { name: '星空梦境', ico: '🌌', wall: 2, rug: 1, prop: 2, desc: '暮蓝星月 + 薄荷格纹 + 仙女串灯' }
+  ];
   const DECOR_ITEMS = [
     [
       { name: '奶油条纹', ico: '🤍', price: 0, bg: '#FFF5E8', stripe: '#F7E5D0' },
       { name: '樱花波点', ico: '🌸', price: 15, bg: '#FFEFF4', stripe: '#FFC7D8' },
-      { name: '星空浅蓝', ico: '🌌', price: 20, bg: '#E6F1FF', stripe: '#BDD8FF' }
+      { name: '星空浅蓝', ico: '🌌', price: 20, bg: '#3E5F9E', stripe: '#6F95D8' }
     ],
     [
       { name: '奶油椭圆', ico: '🥚', price: 0, bg: '#FFF0DC', rim: '#E8C5A0' },
@@ -100,13 +105,13 @@ window.HAHA_DATA = (function () {
   ];
 
   const FURNITURE = [
-    { id: 0, name: '书架', ico: '📚', x: 10, y: 42, w: 34, h: 66 },
-    { id: 1, name: '电视', ico: '📺', x: 200, y: 74, w: 46, h: 38 },
-    { id: 2, name: '台灯', ico: '💡', x: 52, y: 80, w: 22, h: 42 },
-    { id: 3, name: '全家福', ico: '🖼️', x: 100, y: 26, w: 46, h: 32 },
-    { id: 4, name: '小餐桌', ico: '🍽️', x: 148, y: 112, w: 44, h: 28 },
-    { id: 5, name: '涂鸦画框', ico: '🎨', x: 156, y: 28, w: 48, h: 34 },
-    { id: 6, name: '小信箱', ico: '📮', x: 214, y: 126, w: 30, h: 34 }
+    { id: 0, name: '书架', ico: '📚', x: 4, y: 34, w: 38, h: 86 },
+    { id: 1, name: '电视', ico: '📺', x: 196, y: 74, w: 52, h: 44 },
+    { id: 2, name: '台灯', ico: '💡', x: 44, y: 80, w: 26, h: 44 },
+    { id: 3, name: '全家福', ico: '🖼️', x: 96, y: 19, w: 52, h: 38 },
+    { id: 4, name: '小餐桌', ico: '🍽️', x: 148, y: 122, w: 50, h: 42 },
+    { id: 5, name: '涂鸦画框', ico: '🎨', x: 156, y: 20, w: 56, h: 40 },
+    { id: 6, name: '小信箱', ico: '📮', x: 212, y: 121, w: 36, h: 48 }
   ];
 
   const WISHES = [
@@ -286,7 +291,7 @@ window.HAHA_DATA = (function () {
 
   return {
     MUSIC_FILES, VOICE_LIST, DOODLE_PAL,
-    SHOP_CATS, ITEMS, DECOR_CATS, DECOR_ITEMS,
+    SHOP_CATS, ITEMS, DECOR_CATS, DECOR_ITEMS, DECOR_PRESETS,
     FURNITURE, WISHES, GACHA_PRIZES, ALBUM_ITEMS,
     STAMPS, EVO_STAGES, PERSONALITIES, EMOTIONS,
     EVENT_TEXT, MAIL_BASE, SMART_LINES,

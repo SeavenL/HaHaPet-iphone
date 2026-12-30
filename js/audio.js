@@ -1,4 +1,4 @@
-/* HaHa Baby v9.0 - Web Audio API Engine with Real WAV BGM & 28 Voice Clips */
+/* HaHa Baby v2 - Web Audio API Engine with Real WAV BGM, 28 Voice Clips & Background Recovery */
 window.HAHA_AUDIO = (function () {
   let ctx = null;
   let unlocked = false;
@@ -54,7 +54,6 @@ window.HAHA_AUDIO = (function () {
         }
       });
     });
-    // Preload common voices first, then rest gently
     D.VOICE_LIST.forEach(function (name, idx) {
       setTimeout(function () {
         fetchDecode('assets/voice/' + name + '.wav').then(function (buf) {
@@ -71,7 +70,6 @@ window.HAHA_AUDIO = (function () {
       ac.resume().catch(function () {});
     }
     if (!unlocked) {
-      // Play tiny silent buffer for iOS Safari audio unlock
       try {
         const buf = ac.createBuffer(1, 1, 22050);
         const src = ac.createBufferSource();
@@ -84,6 +82,23 @@ window.HAHA_AUDIO = (function () {
     preloadAll();
     if (currentMusicKey && !musicSource && musicBuffers[currentMusicKey]) {
       playMusic(currentMusicKey);
+    }
+  }
+
+  function suspendForBackground() {
+    if (ctx && ctx.state === 'running') {
+      try { ctx.suspend(); } catch (e) {}
+    }
+  }
+
+  function resumeFromBackground() {
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(function () {
+        if (currentMusicKey && !musicSource && musicBuffers[currentMusicKey] && !muted) {
+          playMusic(currentMusicKey);
+        }
+      }).catch(function () {});
     }
   }
 
@@ -102,7 +117,6 @@ window.HAHA_AUDIO = (function () {
     if (!unlocked) return;
     const buf = musicBuffers[key];
     if (!buf) {
-      // Decode lazily if not cached yet
       fetchDecode(window.HAHA_DATA.MUSIC_FILES[key]).then(function (b) {
         if (b) {
           musicBuffers[key] = b;
@@ -120,6 +134,12 @@ window.HAHA_AUDIO = (function () {
     src.start(0);
     musicSource = src;
     applyMusicGain(muted ? 0 : bgmVol, 0.35);
+  }
+
+  function fadeOutMusic(sec) {
+    if (!ctx || !musicGain) return;
+    applyMusicGain(0, sec || 0.7);
+    setTimeout(function () { stopMusic(true); }, Math.round((sec || 0.7) * 1000) + 50);
   }
 
   function stopMusic(clearKey) {
@@ -201,7 +221,8 @@ window.HAHA_AUDIO = (function () {
     unlock();
     switch (kind) {
       case 'click':
-        tone(660, 0.06, 0.08, 0, 520);
+        // Soft wooden marimba tap
+        tone(587, 0.055, 0.075, 0, 440);
         break;
       case 'soft_err':
         // Warm dual-tone wooden marimba chime (never harsh square wave!)
@@ -232,6 +253,9 @@ window.HAHA_AUDIO = (function () {
         break;
       case 'blow':
         tone(330, 0.16, 0.07, 0, 180);
+        break;
+      case 'lamp':
+        tone(523, 0.08, 0.09, 0, 659);
         break;
       case 'wake':
         tone(440, 0.12, 0.11, 0);
@@ -270,7 +294,8 @@ window.HAHA_AUDIO = (function () {
   function isSfxOn() { return sfxOn; }
 
   return {
-    unlock, preloadAll, playMusic, stopMusic, playVoice,
+    unlock, preloadAll, suspendForBackground, resumeFromBackground,
+    playMusic, stopMusic, fadeOutMusic, playVoice,
     playSfx, haptic, setMuted, isMuted, setVolume, getVolume,
     setSfxOn, isSfxOn
   };

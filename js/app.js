@@ -1,4 +1,4 @@
-/* HaHa Baby v9.0 - Full iPhone PWA Game Loop & DSi XL Touch Console */
+/* HaHa Baby v2 - Apple HIG Thumb-Friendly iPhone PWA Game Loop */
 (function () {
   const D = window.HAHA_DATA;
   const A = window.HAHA_AUDIO;
@@ -12,6 +12,15 @@
   const mutePill = document.getElementById('mute-pill');
   const hingeStatus = document.getElementById('hinge-status');
   const importFile = document.getElementById('import-file');
+  const safariTip = document.getElementById('safari-tip');
+  const safariTipClose = document.getElementById('safari-tip-close');
+
+  const dockHome = document.getElementById('dock-home');
+  const dockPark = document.getElementById('dock-park');
+  const dockShop = document.getElementById('dock-shop');
+  const dockLamp = document.getElementById('dock-lamp');
+  const dockLampIco = document.getElementById('dock-lamp-ico');
+  const dockLampLabel = document.getElementById('dock-lamp-label');
 
   const loaded = S.load();
   const save = loaded.data;
@@ -24,7 +33,7 @@
     tod: 0,
     weather: 0,
     weather_timer: 900,
-    pet_x: 128,
+    pet_x: 108,
     pet_dir: 1,
     pet_jump_y: 0,
     pet_jump_vy: 0,
@@ -37,72 +46,61 @@
     action_max: 60,
     eat_food: 0,
     eat_style: 0,
+    feed_heat: 0, // 0..100, blow to cool hot snacks!
     home_act: 0,
-    home_act_timer: 240,
     furn_hl: -1,
     furn_hl_timer: 0,
     visitor: 0,
     visitor_x: 240,
-    visitor_timer: 0,
     family_timer: 0,
     park_act: 0,
     prop_anim_id: 0,
     prop_anim_timer: 0,
-    // Shop
     shop_tab: 0,
     shop_drop_cat: 0,
     shop_drop_idx: 0,
     shop_drop_y: 44,
     shop_drop_vy: 0,
-    shop_drop_bounces: 0,
     shop_drop_timer: 0,
     shop_receipt_timer: 0,
-    // Wardrobe & Decor & Growth & Album tabs
     wardrobe_tab: 0,
     decor_tab: 0,
     growth_tab: 0,
     album_tab: 0,
     album_preview: -1,
     mail_cursor: 0,
-    // Doodle
     doodle_color: 2,
     doodle_eraser: false,
-    // Gacha
     gacha_anim: 0,
     gacha_stage: 0,
     gacha_last_name: '',
-    // Candle
     candle_stage: 0,
-    // Scrub / Bath
     brush_active: false,
-    brush_x: 128,
+    brush_x: 110,
     brush_y: 128,
     scrub_progress: 0,
-    // Kindergarten
     kinder_act: 0,
     kinder_score: 0,
     kinder_best: 0,
-    kinder_combo: 0,
     kinder_block_x: 60,
     kinder_block_dir: 2,
     kinder_tower_h: 1,
     kinder_beat_x: 50,
     kinder_beat_dir: 3,
-    // Minigames
     scooter: { y: 0, vy: 0, score: 0, time: 1800, obs: [], coins: [] },
-    catchGame: { x: 128, score: 0, time: 1500, items: [], spawn: 20 },
-    rps: { player: -1, cpu: -1, msg: '选一个出拳吧！' },
-    dice: { p: 0, c: 0, msg: '摇一摇骰子比大小！' },
-    // Particles & bubbles
+    catchGame: { x: 110, score: 0, time: 1500, items: [], spawn: 20 },
+    rps: { p: -1, c: -1, anim: 0, msg: '选一个出拳吧！' },
+    dice: { p: 0, c: 0, anim: 0, msg: '摇一摇骰子比大小！' },
     particles: [],
     bubble_text: '',
     bubble_timer: 0,
-    hasUnreadMail: false
+    hasUnreadMail: false,
+    mic_level: 0
   };
 
   let toastTimer = null;
-  let lastRenderUi = '';
   let decayAcc = 0;
+  let holdBlowTimer = null;
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
@@ -120,10 +118,119 @@
     st.bubble_timer = frames || 150;
   }
 
+  function autoSave(immediate) {
+    if (immediate) S.save(save);
+    else S.scheduleSave(save, 150);
+    updateHinge();
+    syncDock();
+  }
+
   function logEvent(code) {
     save.event_log = save.event_log || [];
     save.event_log.unshift({ code, day: save.days_together || 1 });
     if (save.event_log.length > 12) save.event_log.length = 12;
+  }
+
+  function burst(x, y, kind, count, color) {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const spd = 0.8 + Math.random() * 1.8;
+      st.particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 0.8,
+        life: 32 + Math.floor(Math.random() * 22),
+        kind, color
+      });
+    }
+    if (st.particles.length > 64) st.particles.splice(0, st.particles.length - 64);
+  }
+
+  function bounce(mode) {
+    st.squash_frames = 18;
+    st.pet_jump_vy = mode === 'big' ? 4.4 : 2.8;
+  }
+
+  function updateHinge() {
+    const evo = D.EVO_STAGES[D.getEvoStage(save)].name;
+    hingeStatus.textContent = '第' + (save.days_together || 1) + '天 · ' + evo;
+  }
+
+  function syncDock() {
+    dockHome.classList.toggle('active', st.scene === 0 && st.ui_mode !== 'park' && st.ui_mode !== 'shop');
+    dockPark.classList.toggle('active', st.scene === 1 || st.ui_mode === 'park' || st.ui_mode === 'kinder' || st.ui_mode === 'scooter' || st.ui_mode === 'catch' || st.ui_mode === 'rps' || st.ui_mode === 'dice');
+    dockShop.classList.toggle('active', st.scene === 2 || st.ui_mode === 'shop');
+    if (save.lamp_off) {
+      dockLampIco.textContent = '💡';
+      dockLampLabel.textContent = '开灯';
+      dockLamp.classList.add('lamp-on');
+    } else {
+      dockLampIco.textContent = '🌙';
+      dockLampLabel.textContent = '关灯';
+      dockLamp.classList.remove('lamp-on');
+    }
+  }
+
+  function syncUnreadMail() {
+    let unread = false;
+    for (let i = 0; i < (save.mail_count || 6); i++) {
+      if (!((save.mail_read >> i) & 1)) { unread = true; break; }
+    }
+    st.hasUnreadMail = unread;
+  }
+
+  function syncTod() {
+    if (save.bg_mode === 1) st.tod = 0;
+    else if (save.bg_mode === 2) st.tod = 1;
+    else if (save.bg_mode === 3) st.tod = 2;
+    else {
+      const hr = new Date().getHours();
+      st.tod = (hr >= 6 && hr < 17) ? 0 : ((hr >= 17 && hr < 20) ? 1 : 2);
+    }
+  }
+
+  function syncMusic() {
+    if (st.ui_mode === 'bye') return;
+    if (save.sleeping) A.playMusic('sleep');
+    else if (st.scene === 1 || st.ui_mode === 'scooter' || st.ui_mode === 'catch' || st.ui_mode === 'kinder') A.playMusic('park');
+    else if (st.scene === 2) A.playMusic('shop');
+    else A.playMusic('home');
+  }
+
+  function stopHoldBlow() {
+    if (holdBlowTimer) {
+      clearInterval(holdBlowTimer);
+      holdBlowTimer = null;
+    }
+    const b = document.querySelector('.hold-blow-btn');
+    if (b) b.classList.remove('blowing');
+  }
+
+  function updateMicMeter(lv) {
+    st.mic_level = lv;
+    const bar = document.getElementById('mic-level-fill');
+    if (bar) bar.style.width = clamp(lv, 0, 100) + '%';
+  }
+
+  function go(mode, keepScene) {
+    A.unlock();
+    A.playSfx('click');
+    A.haptic(10);
+    stopHoldBlow();
+    if (mode !== 'candle' && mode !== 'bath' && mode !== 'feed') {
+      M.stop(); updateMicMeter(0);
+    } else if (mode !== st.ui_mode) {
+      M.stop(); updateMicMeter(0);
+    }
+    st.ui_mode = mode;
+    if (!keepScene) {
+      if (mode === 'park' || mode === 'kinder') st.scene = 1;
+      else if (mode === 'shop') st.scene = 2;
+      else if (['main', 'feed', 'clean', 'bath', 'wardrobe', 'decor', 'props', 'family', 'mailbox', 'bag'].indexOf(mode) >= 0) st.scene = 0;
+    }
+    syncDock();
+    syncMusic();
+    renderUI();
   }
 
   function addGrowthXp(xp) {
@@ -134,7 +241,7 @@
       save.coins += 20;
       burst(st.pet_x, 108, 'star', 14, '#FFD166');
       A.playSfx('win');
-      showToast('哇！哈哈长大进化成「' + D.EVO_STAGES[after].name + '」啦！+20币', 3200);
+      showToast('哇！哈哈进化成「' + D.EVO_STAGES[after].name + '」啦！+20币', 3200);
     }
     checkStamps();
   }
@@ -192,79 +299,18 @@
     save.affection = clamp(save.affection + 5, 0, 100);
     burst(st.pet_x, 106, 'star', 10, '#FFE066');
     A.playSfx('register');
-    showToast('每日愿望达成！获得 +12 金币 ✨');
+    showToast('每日愿望达成！+12 金币 ✨');
   }
 
-  function burst(x, y, kind, count, color) {
-    for (let i = 0; i < count; i++) {
-      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
-      const spd = 0.8 + Math.random() * 1.8;
-      st.particles.push({
-        x, y,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 0.8,
-        life: 32 + Math.floor(Math.random() * 24),
-        kind, color
-      });
+  function weatherLabel() {
+    return ['☀️ 晴天暖阳', '❄️ 轻盈雪花', '🌈 幸运彩虹', '🌧️ 温柔细雨'][st.weather || 0];
+  }
+
+  function nextWishText() {
+    for (let i = 0; i < D.WISHES.length; i++) {
+      if (!((save.wish_done_mask >> i) & 1)) return D.WISHES[i];
     }
-    if (st.particles.length > 64) st.particles.splice(0, st.particles.length - 64);
-  }
-
-  function bounce(mode) {
-    st.squash_frames = 18;
-    st.pet_jump_vy = mode === 'big' ? 4.2 : 2.6;
-  }
-
-  function persist() {
-    S.save(save);
-    updateHinge();
-  }
-
-  function syncUnreadMail() {
-    let unread = false;
-    for (let i = 0; i < (save.mail_count || 6); i++) {
-      if (!((save.mail_read >> i) & 1)) { unread = true; break; }
-    }
-    st.hasUnreadMail = unread;
-  }
-
-  function updateHinge() {
-    const evo = D.EVO_STAGES[D.getEvoStage(save)].name;
-    hingeStatus.textContent = '第' + (save.days_together || 1) + '天 · ' + evo;
-  }
-
-  function syncTod() {
-    if (save.bg_mode === 1) st.tod = 0;
-    else if (save.bg_mode === 2) st.tod = 1;
-    else if (save.bg_mode === 3) st.tod = 2;
-    else {
-      const hr = new Date().getHours();
-      st.tod = (hr >= 6 && hr < 17) ? 0 : ((hr >= 17 && hr < 20) ? 1 : 2);
-    }
-  }
-
-  function syncMusic() {
-    if (save.sleeping || st.ui_mode === 'bye') A.playMusic('sleep');
-    else if (st.scene === 1 || st.ui_mode === 'scooter' || st.ui_mode === 'catch' || st.ui_mode === 'kinder') A.playMusic('park');
-    else if (st.scene === 2) A.playMusic('shop');
-    else A.playMusic('home');
-  }
-
-  function go(mode, keepScene) {
-    A.unlock();
-    A.playSfx('click');
-    A.haptic(10);
-    if (st.ui_mode === 'candle' || st.ui_mode === 'bath') {
-      M.stop();
-    }
-    st.ui_mode = mode;
-    if (!keepScene) {
-      if (mode === 'park' || mode === 'kinder') st.scene = 1;
-      else if (mode === 'shop') st.scene = 2;
-      else if (mode === 'main' || mode === 'feed' || mode === 'clean' || mode === 'bath' || mode === 'wardrobe' || mode === 'decor' || mode === 'props' || mode === 'family' || mode === 'mailbox' || mode === 'bag') st.scene = 0;
-    }
-    syncMusic();
-    renderUI();
+    return '今日愿望全达成!';
   }
 
   function smartLine() {
@@ -278,7 +324,6 @@
     return D.SMART_LINES[(Math.floor(st.frame / 240) + (save.days_together || 1)) % D.SMART_LINES.length];
   }
 
-  // Offline decay on boot
   function applyOfflineDecay() {
     const dt = Math.min(86400, Math.max(0, Math.floor((Date.now() - (save.last_ts || Date.now())) / 1000)));
     const hrs = Math.floor(dt / 3600);
@@ -292,19 +337,63 @@
     syncUnreadMail();
   }
 
+  // Save canvas PNG directly to iPhone Photos (via Web Share API when supported)
+  function shareOrDownloadCanvas(canvas, filename, title) {
+    canvas.toBlob(function (blob) {
+      if (!blob) { showToast('图片导出失败，请重试~'); return; }
+      const file = new File([blob], filename, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: title || '哈哈宝贝纪念' })
+          .then(function () { showToast('已打开保存/分享面板 📸'); })
+          .catch(function () {});
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 300);
+      showToast('已下载 PNG 图片，长按可存入相册 📸');
+    }, 'image/png');
+  }
+
   // Core Actions
+  function coolFoodStep() {
+    if (st.feed_heat <= 0) {
+      st.feed_heat = 60;
+    }
+    st.feed_heat = Math.max(0, st.feed_heat - 20);
+    A.playSfx('blow');
+    burst(173, 126, 'bubble', 4, '#E0F7FA');
+    if (st.feed_heat === 0) {
+      save.mood = clamp(save.mood + 6, 0, 100);
+      save.affection = clamp(save.affection + 2, 0, 100);
+      M.stop(); updateMicMeter(0);
+      say('呼~ 吹凉啦，刚好入口!');
+      showToast('美食吹凉啦！麦克风已自动关闭 😋');
+      autoSave();
+    }
+    renderUI();
+  }
+
   function feed(foodIdx) {
     if (save.sleeping) { A.playSfx('soft_err'); showToast('哈哈正在睡觉呢，先叫醒她吧~'); return; }
     const keys = ['bag_durian', 'bag_choco', 'bag_icecream'];
     if ((save[keys[foodIdx]] || 0) <= 0) {
       A.playSfx('soft_err');
-      showToast('库存不足啦，去超市买一点吧~');
+      showToast('库存不足啦，点底栏「超市」去买吧~');
       return;
     }
     save[keys[foodIdx]]--;
     save.pref_food[foodIdx] = (save.pref_food[foodIdx] || 0) + 1;
     st.action = 'eat';
     st.eat_food = foodIdx;
+    st.feed_heat = foodIdx === 2 ? 0 : 60; // Durian & Choco steam slightly so kids can blow to cool!
     st.action_max = st.eat_style === 0 ? 110 : 65;
     st.action_timer = st.action_max;
     const hGain = foodIdx === 0 ? 22 : 16;
@@ -321,7 +410,7 @@
     say(st.eat_style === 0 ? '慢慢吃真香呀~' : '啊呜一大口！');
     completeWish(0);
     addGrowthXp(3);
-    persist();
+    autoSave(true);
     renderUI();
   }
 
@@ -330,7 +419,11 @@
     st.brush_active = true;
     st.brush_x = tx;
     st.brush_y = ty;
-    st.scrub_progress += 3;
+    st.scrub_progress = Math.min(100, st.scrub_progress + 3.5);
+    const bar = document.getElementById('scrub-progress-fill');
+    if (bar) bar.style.width = st.scrub_progress + '%';
+    const pct = document.getElementById('scrub-pct-label');
+    if (pct) pct.textContent = Math.round(st.scrub_progress) + '%';
     if (st.frame % 6 === 0) {
       burst(tx, ty, st.ui_mode === 'bath' ? 'bubble' : 'star', 2, '#9BF6FF');
       A.playSfx('bubble');
@@ -351,6 +444,7 @@
         save.mood = clamp(save.mood + 12, 0, 100);
         save.bath_count = (save.bath_count || 0) + 1;
         save.coins += 5;
+        M.stop(); updateMicMeter(0);
         logEvent(4);
         A.playVoice('bath');
         showToast('泡泡澡洗香香！+5 金币 🫧');
@@ -358,9 +452,18 @@
       completeWish(2);
       addGrowthXp(4);
       burst(st.pet_x, 120, 'star', 10, '#FFE066');
-      persist();
+      autoSave(true);
       renderUI();
     }
+  }
+
+  function toggleLamp() {
+    save.lamp_off = !save.lamp_off;
+    A.playSfx('lamp');
+    A.haptic(10);
+    showToast(save.lamp_off ? '已关上小台灯 🌙' : '已打开暖黄台灯 💡');
+    autoSave(true);
+    syncDock();
   }
 
   function toggleSleep() {
@@ -378,7 +481,7 @@
       showToast('哈哈睡饱起床啦！');
     }
     syncMusic();
-    persist();
+    autoSave(true);
     renderUI();
   }
 
@@ -393,8 +496,8 @@
       else if (cat === 5) { st.prop_anim_id = idx; st.prop_anim_timer = 150; }
       A.playVoice('dress_up');
       A.playSfx('click');
-      showToast('已拥有，直接为你换上啦！');
-      persist();
+      showToast('已拥有，直接换上啦！');
+      autoSave();
       renderUI();
       return;
     }
@@ -413,12 +516,10 @@
     else if (cat === 4) { save.acc_unlocked |= (1 << (idx + 1)); save.acc_equipped = idx + 1; }
     else if (cat === 5) { save.owned_props |= (1 << idx); }
 
-    // Gravity drop into cart animation!
     st.shop_drop_cat = cat;
     st.shop_drop_idx = idx;
     st.shop_drop_y = 48;
     st.shop_drop_vy = 0;
-    st.shop_drop_bounces = 0;
     st.shop_drop_timer = 90;
     st.shop_receipt_timer = 110;
     logEvent(11);
@@ -427,7 +528,7 @@
     A.playVoice('shop_buy');
     burst(148, 118, 'star', 8, '#FFD166');
     showToast('叮咚！「' + item.name + '」落进购物车啦！');
-    persist();
+    autoSave(true);
     renderUI();
   }
 
@@ -461,9 +562,9 @@
       A.playSfx('win');
       A.playVoice('gift');
       burst(128, 110, 'star', 14, '#FFD166');
-      persist();
+      autoSave(true);
       renderUI();
-    }, 1200);
+    }, 1100);
   }
 
   function familyAct(kind) {
@@ -473,21 +574,21 @@
       save.mood = clamp(save.mood + 14, 0, 100);
       logEvent(6);
       A.playVoice('ball_play');
-      burst(128, 118, 'star', 8, '#FFD166');
+      burst(110, 118, 'star', 8, '#FFD166');
       say('爸爸妈妈一起拍球咯！');
     } else if (kind === 1) {
       save.hunger = clamp(save.hunger + 15, 0, 100);
       save.mood = clamp(save.mood + 15, 0, 100);
       logEvent(7);
       A.playVoice('eat_fav');
-      burst(128, 118, 'heart', 8, '#FF7BA3');
+      burst(110, 118, 'heart', 8, '#FF7BA3');
       say('全家一起吃甜点好幸福！');
     } else if (kind === 2) {
       unlockAlbum(2);
       logEvent(8);
       A.playVoice('mom_visit');
-      burst(128, 100, 'star', 12, '#FFF');
-      showToast('咔嚓！全家福已保存到拍立得相册 📸');
+      burst(110, 100, 'heart', 12, '#FF7BA3');
+      showToast('咔嚓！全家福已存入拍立得相册 📸');
     } else {
       save.coins += 15;
       logEvent(9);
@@ -496,7 +597,7 @@
       showToast('收到爸妈的零花钱 +15 金币 💰');
     }
     addGrowthXp(3);
-    persist();
+    autoSave(true);
     renderUI();
   }
 
@@ -504,7 +605,7 @@
     if (st.candle_stage >= 3) return;
     st.candle_stage++;
     A.playSfx('blow');
-    burst(128, 68, 'bubble', 6, '#FFF');
+    burst(128, 66, 'bubble', 6, '#FFF');
     if (st.candle_stage >= 3) {
       save.candle_blows = (save.candle_blows || 0) + 1;
       save.coins += 18;
@@ -514,34 +615,40 @@
       addGrowthXp(5);
       A.playSfx('win');
       A.playVoice('win');
-      burst(128, 68, 'star', 18, '#FFD166');
+      burst(128, 66, 'star', 18, '#FFD166');
       showToast('蜡烛吹灭啦！愿望实现 +18 金币 🎉');
       M.stop();
-      persist();
+      stopHoldBlow();
+      autoSave(true);
     }
     renderUI();
   }
 
   function furnInteract(id) {
     st.furn_hl = id;
-    st.furn_hl_timer = 45;
+    st.furn_hl_timer = 50;
     A.playSfx('click');
+    A.haptic(8);
     if (id === 0) {
       st.home_act = 1;
       addSkillXp(0, 3);
       save.pref_read++;
       A.playVoice('study');
+      burst(24, 68, 'star', 5, '#FFD166');
       say('哈哈最爱翻绘本啦！');
-      showToast('阅读技能 +3 XP 📚');
+      showToast('翻看绘本 · 阅读技能 +3 XP 📚');
     } else if (id === 1) {
       st.home_act = 3;
       save.mood = clamp(save.mood + 6, 0, 100);
+      burst(222, 86, 'note', 4, '#FF7BA3');
       say('动画片好好看呀！');
     } else if (id === 2) {
-      save.lamp_off = !save.lamp_off;
-      showToast(save.lamp_off ? '已关上小台灯' : '已打开暖黄台灯');
+      toggleLamp();
+      return;
     } else if (id === 3) {
+      burst(122, 36, 'heart', 8, '#FF7BA3');
       familyAct(2);
+      return;
     } else if (id === 4) {
       go('feed'); return;
     } else if (id === 5) {
@@ -549,7 +656,7 @@
     } else if (id === 6) {
       go('mailbox'); return;
     }
-    persist();
+    autoSave();
     renderUI();
   }
 
@@ -560,6 +667,7 @@
     completeWish(1);
     logEvent(13);
     A.playVoice('scooter');
+    autoSave();
     go('scooter');
   }
 
@@ -595,11 +703,11 @@
     if (st.kinder_score > st.kinder_best) st.kinder_best = st.kinder_score;
     bounce('small');
     logEvent(17);
-    persist();
+    autoSave();
     renderUI();
   }
 
-  // Canvas Touch / Click Handling (Petting, Furniture, Scrub, Catch/Scooter)
+  // Direct Top-Screen Touch Handling (scaled cleanly to 256x192 logical space)
   function canvasPos(ev) {
     const rect = topCanvas.getBoundingClientRect();
     const p = ev.touches ? ev.touches[0] : ev;
@@ -614,44 +722,33 @@
     A.unlock();
     pointerDown = true;
     const pt = canvasPos(ev);
-    if (st.ui_mode === 'clean' || st.ui_mode === 'bath') {
-      doScrub(pt.x, pt.y);
-      return;
-    }
-    if (st.ui_mode === 'scooter') {
-      if (st.scooter.y <= 2) st.scooter.vy = 5.4;
-      A.playSfx('click');
-      return;
-    }
-    if (st.ui_mode === 'catch') {
-      st.catchGame.x = clamp(pt.x, 24, 232);
-      return;
-    }
-    if (st.ui_mode === 'candle') {
-      blowCandleStep();
-      return;
-    }
+    if (st.ui_mode === 'clean' || st.ui_mode === 'bath') { doScrub(pt.x, pt.y); return; }
+    if (st.ui_mode === 'scooter') { if (st.scooter.y <= 2) st.scooter.vy = 5.4; A.playSfx('click'); return; }
+    if (st.ui_mode === 'catch') { st.catchGame.x = clamp(pt.x, 24, 232); return; }
+    if (st.ui_mode === 'candle') { blowCandleStep(); return; }
     if (st.ui_mode === 'main') {
-      // Check clickable furniture first
-      for (const f of D.FURNITURE) {
-        if (pt.x >= f.x && pt.x <= f.x + f.w && pt.y >= f.y && pt.y <= f.y + f.h) {
-          furnInteract(f.id);
-          return;
-        }
-      }
-      // Petting HaHa!
-      if (Math.abs(pt.x - st.pet_x) < 34 && Math.abs(pt.y - 126) < 42) {
+      // Check pet tap first if close to HaHa center
+      if (Math.abs(pt.x - st.pet_x) < 26 && Math.abs(pt.y - 134) < 34) {
         save.pet_count = (save.pet_count || 0) + 1;
         save.mood = clamp(save.mood + 5, 0, 100);
         save.affection = clamp(save.affection + 2, 0, 100);
         if (save.pet_count >= 10) unlockAlbum(7);
         bounce('small');
-        burst(st.pet_x, 106, 'heart', 5, '#FF7BA3');
+        burst(st.pet_x, 106, 'heart', 6, '#FF7BA3');
         A.playSfx('pet');
+        A.haptic(10);
         if (save.pet_count % 2 === 1) A.playVoice('pet');
         say('摸摸头好舒服呀嘻嘻~');
         addGrowthXp(1);
-        persist();
+        autoSave();
+        return;
+      }
+      // Check all 7 clickable furniture hit-boxes directly on top screen!
+      for (const f of D.FURNITURE) {
+        if (pt.x >= f.x && pt.x <= f.x + f.w && pt.y >= f.y && pt.y <= f.y + f.h) {
+          furnInteract(f.id);
+          return;
+        }
       }
     }
   });
@@ -666,6 +763,7 @@
   window.addEventListener('pointerup', function () {
     pointerDown = false;
     st.brush_active = false;
+    stopHoldBlow();
   });
 
   // Doodle Canvas Wiring
@@ -695,14 +793,65 @@
       if (gx >= 0 && gx < 24 && gy >= 0 && gy < 16) {
         save.doodle[gy * 24 + gx] = st.doodle_eraser ? 0 : st.doodle_color;
         drawAll();
+        autoSave();
       }
     };
     dc.onpointerdown = function (ev) { painting = true; paintAt(ev); };
     dc.onpointermove = function (ev) { if (painting) paintAt(ev); };
     dc.onpointerup = function () { painting = false; };
+    dc.onpointercancel = function () { painting = false; };
   }
 
-  // HUD Builder
+  // Reusable Blow Control Panel HTML (iOS de-noised mic + zero-permission hold button)
+  function blowPanelHtml(contextLabel, micBtnId, holdBtnId) {
+    return '<div class="blow-panel">' +
+      '<div class="row-between"><span class="muted-text">🌬️ ' + contextLabel + '</span><span class="badge-pill">' + (M.isActive() ? '麦克风监听中' : '支持吹气或长按') + '</span></div>' +
+      (M.isActive() ? '<div class="mic-meter"><i id="mic-level-fill" style="width:' + clamp(st.mic_level, 0, 100) + '%"></i></div>' : '<div class="mic-meter" id="mic-meter-wrap" style="opacity:0.42"><i id="mic-level-fill" style="width:0%"></i></div>') +
+      '<div class="btn-grid cols-2">' +
+      '<button class="ds-btn row-btn sky" id="' + micBtnId + '"><span class="ico">🎤</span>' + (M.isActive() ? '关闭麦克风' : '开启麦克风吹气') + '</button>' +
+      '<button class="hold-blow-btn" id="' + holdBtnId + '">💨 按住呼~吹气</button>' +
+      '</div></div>';
+  }
+
+  function wireBlowControls(micBtnId, holdBtnId, stepFn) {
+    const mb = document.getElementById(micBtnId);
+    if (mb) {
+      mb.onclick = function () {
+        if (M.isActive()) {
+          M.stop();
+          updateMicMeter(0);
+          renderUI();
+          return;
+        }
+        M.start(stepFn, updateMicMeter).then(function (ok) {
+          showToast(ok ? '已关闭降噪监听风声，对着话筒轻吹吧！' : '无法使用麦克风，长按「呼~吹气」同样超好用~');
+          renderUI();
+        });
+      };
+    }
+    const hb = document.getElementById(holdBtnId);
+    if (hb) {
+      const startHold = function (ev) {
+        ev.preventDefault();
+        A.unlock();
+        hb.classList.add('blowing');
+        stepFn();
+        updateMicMeter(78);
+        stopHoldBlow();
+        hb.classList.add('blowing');
+        holdBlowTimer = setInterval(function () {
+          stepFn();
+          updateMicMeter(68 + Math.round(Math.random() * 24));
+        }, 280);
+      };
+      hb.addEventListener('pointerdown', startHold);
+      hb.addEventListener('pointerup', function () { stopHoldBlow(); updateMicMeter(0); });
+      hb.addEventListener('pointercancel', function () { stopHoldBlow(); updateMicMeter(0); });
+      hb.addEventListener('pointerleave', function () { stopHoldBlow(); updateMicMeter(0); });
+    }
+  }
+
+  // HUD Builders
   function hudHtml() {
     const s = save;
     const bar = function (label, val, col) {
@@ -726,58 +875,63 @@
       '<button class="back-btn" data-go="' + (backTarget || 'main') + '">← 返回</button></div>';
   }
 
+  function countBits(mask, max) {
+    let c = 0;
+    for (let i = 0; i < max; i++) if ((mask >> i) & 1) c++;
+    return c;
+  }
+
   // Bottom Screen UI Render
   function renderUI() {
-    lastRenderUi = st.ui_mode;
     let html = '';
 
     if (st.ui_mode === 'title') {
       html = '<div class="title-panel">' +
         '<div class="title-logo">哈哈宝贝 HaHa Baby</div>' +
-        '<div class="title-sub">v9.0 iPhone 离线双屏典藏版 · 真实 28 句原声</div>' +
+        '<div class="title-sub">v2 圆润绘本插画版 · 真实 28 句原声</div>' +
         '<button class="start-big-btn" id="btn-start-game">▶ 开始陪伴哈哈</button>' +
-        '<div class="muted-text">支持 Safari 添加到主屏幕全屏游玩 · 永久自动存档</div>' +
+        '<div class="muted-text">自动双备份存档 · 上屏家具与哈哈都能直接点哦</div>' +
         '</div>';
     } else if (st.ui_mode === 'bye') {
       html = '<div class="title-panel">' +
         '<div class="title-logo">🌙 晚安，哈哈宝贝</div>' +
-        '<div class="title-sub">你的陪伴进度已经双重备份保存好啦！</div>' +
-        '<button class="start-big-btn" data-go="main">回到卧室</button>' +
+        '<div class="title-sub">已自动保存 · 下次见！<br>Seaven L 开发 · 爸爸 Seaven &amp; 妈妈 公主</div>' +
+        '<button class="start-big-btn" data-go="main">继续陪伴哈哈</button>' +
         '</div>';
     } else if (st.ui_mode === 'main') {
       const mailDot = st.hasUnreadMail ? '<span class="badge-dot"></span>' : '';
       html = hudHtml() +
+        '<div class="status-chip-strip">' +
+        '<span class="mini-badge">' + weatherLabel() + '</span>' +
+        '<span class="mini-badge wish">🌟 愿望：' + nextWishText() + '</span>' +
+        '</div>' +
         '<div class="btn-grid">' +
         '<button class="ds-btn peach" data-go="feed"><span class="ico">🍱</span>喂食<small>剩' + (save.bag_durian + save.bag_choco + save.bag_icecream) + '</small></button>' +
         '<button class="ds-btn mint" data-go="clean"><span class="ico">🧹</span>清洁<small>擦脏污</small></button>' +
         '<button class="ds-btn sky" data-go="bath"><span class="ico">🛁</span>洗澡<small>吹泡泡</small></button>' +
         '<button class="ds-btn lav" id="btn-sleep"><span class="ico">' + (save.sleeping ? '☀️' : '🌙') + '</span>' + (save.sleeping ? '叫醒' : '睡觉') + '</button>' +
-        '<button class="ds-btn pink" data-go="park"><span class="ico">🎡</span>游乐园<small>幼儿园</small></button>' +
-        '<button class="ds-btn gold" data-go="shop"><span class="ico">🛒</span>超市<small>6分类</small></button>' +
-        '<button class="ds-btn" data-go="wardrobe"><span class="ico">👗</span>衣橱</button>' +
-        '<button class="ds-btn" data-go="decor"><span class="ico">🏡</span>装修</button>' +
+        '<button class="ds-btn pink" data-go="wardrobe"><span class="ico">👗</span>衣橱<small>换装</small></button>' +
+        '<button class="ds-btn gold" data-go="decor"><span class="ico">🏡</span>装修<small>3×3×3</small></button>' +
         '<button class="ds-btn" data-go="family"><span class="ico">👨‍👩‍👧</span>亲子</button>' +
         '<button class="ds-btn" data-go="props"><span class="ico">🎈</span>道具</button>' +
         '<button class="ds-btn" data-go="mailbox"><span class="ico">📮</span>' + mailDot + '信箱</button>' +
+        '<button class="ds-btn" data-go="doodle"><span class="ico">🎨</span>涂鸦</button>' +
+        '<button class="ds-btn" data-go="album"><span class="ico">📸</span>相册</button>' +
         '<button class="ds-btn" data-go="more"><span class="ico">✨</span>更多</button>' +
         '</div>' +
-        '<div class="furn-chip-row">' +
-        D.FURNITURE.map(function (f) {
-          return '<button class="furn-chip" data-furn="' + f.id + '">' + f.ico + ' ' + f.name + '</button>';
-        }).join('') +
-        '</div>';
+        '<div class="card center muted-text" style="padding:7px 10px">👆 试试直接点上屏的<strong>书架、电视、台灯、全家福、餐桌、画框、信箱</strong>或摸摸哈哈！</div>';
     } else if (st.ui_mode === 'more') {
       html = headerHtml('✨ 更多功能', 'main') +
-        '<div class="btn-grid">' +
-        '<button class="ds-btn" data-go="bag"><span class="ico">🎒</span>背包</button>' +
-        '<button class="ds-btn gold" data-go="gacha_menu"><span class="ico">🔮</span>扭蛋机</button>' +
-        '<button class="ds-btn pink" data-go="doodle"><span class="ico">🎨</span>涂鸦画板</button>' +
-        '<button class="ds-btn sky" data-go="album"><span class="ico">📸</span>相册日记</button>' +
-        '<button class="ds-btn mint" data-go="growth"><span class="ico">🌱</span>成长印章</button>' +
+        '<div class="btn-grid cols-2">' +
+        '<button class="ds-btn" data-go="bag"><span class="ico">🎒</span>随身背包</button>' +
+        '<button class="ds-btn gold" data-go="gacha_menu"><span class="ico">🔮</span>惊喜扭蛋机</button>' +
+        '<button class="ds-btn mint" data-go="growth"><span class="ico">🌱</span>成长与12印章</button>' +
         '<button class="ds-btn lav" data-go="wishes"><span class="ico">🌟</span>每日愿望</button>' +
-        '<button class="ds-btn peach" id="btn-open-candle"><span class="ico">🕯️</span>吹蜡烛</button>' +
-        '<button class="ds-btn" data-go="settings"><span class="ico">⚙️</span>设置备份</button>' +
-        '</div>';
+        '<button class="ds-btn peach" id="btn-open-candle"><span class="ico">🕯️</span>许愿吹蜡烛</button>' +
+        '<button class="ds-btn sky" data-go="settings"><span class="ico">⚙️</span>设置与备份</button>' +
+        '</div>' +
+        '<button class="ds-btn row-btn lav" id="btn-open-bye"><span class="ico">🌙</span>休息告别 · 退出谢幕</button>' +
+        '<div class="card"><b>💾 自动保存已开启</b><br><span class="muted-text">每次操作及切后台都会自动双备份保存，手动 JSON 导入/导出位于「设置与备份」。</span></div>';
     } else if (st.ui_mode === 'feed') {
       html = headerHtml('🍱 给哈哈喂食', 'main') + hudHtml() +
         '<div class="tabs">' +
@@ -789,20 +943,18 @@
         '<button class="ds-btn peach" data-feed="1"><span class="ico">🍫</span>巧克力<small>有 ' + save.bag_choco + '</small></button>' +
         '<button class="ds-btn pink" data-feed="2"><span class="ico">🍦</span>冰激凌<small>有 ' + save.bag_icecream + '</small></button>' +
         '</div>' +
-        '<button class="ds-btn row-btn sky" data-go="shop">🛒 零食不够啦？去超市补货</button>';
+        blowPanelHtml(st.feed_heat > 0 ? ('美食热腾腾 ' + Math.round(st.feed_heat) + '°，吹一吹更香！') : '吹一吹热腾腾的小零食吧~', 'btn-mic-feed', 'btn-hold-feed');
     } else if (st.ui_mode === 'clean') {
       html = headerHtml('🧹 擦干净脏污', 'main') +
-        '<div class="card center">用手指在<strong>上屏画面</strong>左右擦拭！进度：' + st.scrub_progress + '%</div>' +
-        '<div class="mic-meter"><i style="width:' + st.scrub_progress + '%"></i></div>' +
-        '<button class="ds-btn row-btn mint" id="btn-quick-clean">✨ 一键打扫完成 (+4币)</button>';
+        '<div class="card center">用手指在<strong>上屏画面</strong>左右擦拭！进度：<b id="scrub-pct-label">' + Math.round(st.scrub_progress) + '%</b></div>' +
+        '<div class="mic-meter"><i id="scrub-progress-fill" style="width:' + st.scrub_progress + '%"></i></div>' +
+        '<button class="ds-btn row-btn mint" id="btn-quick-clean">✨ 一键打扫亮晶晶 (+4币)</button>';
     } else if (st.ui_mode === 'bath') {
       html = headerHtml('🛁 香喷喷泡泡澡', 'main') +
-        '<div class="card center">在<strong>上屏</strong>搓泡泡，或用麦克风吹气！进度：' + st.scrub_progress + '%</div>' +
-        '<div class="mic-meter"><i style="width:' + st.scrub_progress + '%"></i></div>' +
-        '<div class="btn-grid cols-2">' +
-        '<button class="ds-btn sky" id="btn-mic-bath"><span class="ico">🎤</span>' + (M.isActive() ? '吹气检测中' : '开启麦克风吹泡泡') + '</button>' +
-        '<button class="ds-btn mint" id="btn-quick-bath"><span class="ico">🫧</span>按钮吹泡泡</button>' +
-        '</div>';
+        '<div class="card center">在<strong>上屏</strong>搓泡泡，或用下方吹气！进度：<b id="scrub-pct-label">' + Math.round(st.scrub_progress) + '%</b></div>' +
+        '<div class="mic-meter"><i id="scrub-progress-fill" style="width:' + st.scrub_progress + '%"></i></div>' +
+        blowPanelHtml('对着麦克风或长按吹出彩虹泡泡', 'btn-mic-bath', 'btn-hold-bath') +
+        '<button class="ds-btn row-btn mint" id="btn-quick-bath">🫧 一键洗香香 (+5币)</button>';
     } else if (st.ui_mode === 'park') {
       html = headerHtml('🎡 阳光游乐园', 'main') + hudHtml() +
         '<div class="btn-grid">' +
@@ -811,7 +963,12 @@
         '<button class="ds-btn sky" id="btn-scooter"><span class="ico">🛴</span>滑板车<small>高分' + save.scooter_high_score + '</small></button>' +
         '<button class="ds-btn mint" id="btn-catch"><span class="ico">🍰</span>接零食<small>高分' + save.catch_high_score + '</small></button>' +
         '<button class="ds-btn lav" data-go="kinder"><span class="ico">🏫</span>幼儿园<small>4个游戏</small></button>' +
-        '<button class="ds-btn peach" data-go="rps"><span class="ico">✊</span>猜拳骰子</button>' +
+        '<button class="ds-btn peach" data-go="rps"><span class="ico">✊</span>猜拳</button>' +
+        '<button class="ds-btn gold" data-go="dice"><span class="ico">🎲</span>摇骰子</button>' +
+        '</div>' +
+        '<div class="status-chip-strip">' +
+        '<span class="mini-badge">' + weatherLabel() + '</span>' +
+        '<span class="mini-badge wish">🏆 猜拳胜场：' + (save.game_wins || 0) + '</span>' +
         '</div>';
     } else if (st.ui_mode === 'scooter') {
       html = headerHtml('🛴 滑板车冲刺', 'park') +
@@ -819,21 +976,25 @@
         '<button class="start-big-btn" id="btn-scooter-jump" style="width:100%">⬆️ 点击跳跃躲障碍</button>';
     } else if (st.ui_mode === 'catch') {
       html = headerHtml('🍰 接零食小游戏', 'park') +
-        '<div class="card center">拖动<strong>上屏</strong>或按左右键移动哈哈接零食！得分：<b>' + st.catchGame.score + '</b></div>' +
+        '<div class="card center">拖动<strong>上屏</strong>或按左右大按钮接零食！得分：<b>' + st.catchGame.score + '</b></div>' +
         '<div class="btn-grid cols-2">' +
         '<button class="ds-btn row-btn sky" id="btn-catch-l">⬅️ 向左</button>' +
         '<button class="ds-btn row-btn sky" id="btn-catch-r">向右 ➡️</button>' +
         '</div>';
     } else if (st.ui_mode === 'rps') {
-      html = headerHtml('✊ 猜拳 & 骰子', 'park') +
+      html = headerHtml('✊ 欢乐猜拳', 'park') +
         '<div class="card center"><b>' + st.rps.msg + '</b></div>' +
         '<div class="btn-grid">' +
-        '<button class="ds-btn" data-rps="0"><span class="ico">✊</span>石头</button>' +
-        '<button class="ds-btn" data-rps="1"><span class="ico">✌️</span>剪刀</button>' +
-        '<button class="ds-btn" data-rps="2"><span class="ico">🖐️</span>布</button>' +
+        '<button class="ds-btn pink" data-rps="0"><span class="ico">✊</span>石头</button>' +
+        '<button class="ds-btn gold" data-rps="1"><span class="ico">✌️</span>剪刀</button>' +
+        '<button class="ds-btn sky" data-rps="2"><span class="ico">🖐️</span>布</button>' +
         '</div>' +
-        '<div class="card center mt-4"><b>' + st.dice.msg + '</b></div>' +
-        '<button class="ds-btn row-btn gold" id="btn-roll-dice">🎲 摇骰子比大小 (赢+8币)</button>';
+        '<div class="card row-between"><span class="muted-text">🏆 猜拳累计胜场：<b>' + (save.game_wins || 0) + '</b></span><button class="back-btn" data-go="dice" style="min-width:96px">🎲 去摇骰子</button></div>';
+    } else if (st.ui_mode === 'dice') {
+      html = headerHtml('🎲 幸运摇骰子', 'park') +
+        '<div class="card center"><b>' + st.dice.msg + '</b></div>' +
+        '<button class="start-big-btn" id="btn-roll-dice" style="width:100%">🎲 摇骰子比大小 (赢+8币)</button>' +
+        '<div class="card row-between"><span class="muted-text">💰 当前金币：<b>' + save.coins + '</b></span><button class="back-btn" data-go="rps" style="min-width:96px">✊ 去猜拳</button></div>';
     } else if (st.ui_mode === 'kinder') {
       html = headerHtml('🏫 向日葵幼儿园', 'park') +
         '<div class="btn-grid cols-2">' +
@@ -841,7 +1002,7 @@
           return '<button class="ds-btn ' + (st.kinder_act === g.id ? 'active' : '') + '" data-kinder="' + g.id + '"><span class="ico">' + g.ico + '</span>' + g.name + '<small>' + g.desc + '</small></button>';
         }).join('') +
         '</div>' +
-        (st.kinder_act > 0 ? '<button class="start-big-btn" id="btn-kinder-act" style="width:100%;margin-top:4px">✨ 点我踩节拍 / 叠积木</button>' : '');
+        (st.kinder_act > 0 ? '<button class="start-big-btn" id="btn-kinder-act" style="width:100%">✨ 点我踩节拍 / 叠积木</button>' : '');
     } else if (st.ui_mode === 'shop') {
       const cat = st.shop_tab || 0;
       const items = D.ITEMS[cat];
@@ -863,11 +1024,13 @@
         '</div>';
     } else if (st.ui_mode === 'wardrobe') {
       const wtab = st.wardrobe_tab || 0;
-      const mapCat = wtab + 1; // 1 clothes, 2 shoes, 3 bags, 4 acc
+      const mapCat = wtab + 1;
       const list = D.ITEMS[mapCat];
+      const wOwned = countBits(save.owned_clothes || 1, 6) + countBits(save.owned_shoes || 1, 4) + countBits(save.owned_bags || 1, 4) + countBits((save.acc_unlocked || 1) >> 1, 4);
+      const wPct = Math.round((wOwned / 18) * 100);
       html = headerHtml('👗 哈哈大衣橱', 'main') +
         '<div class="tabs">' +
-        ['衣服(6)', '鞋子(4)', '包包(4)', '头饰(4)'].map(function (t, i) {
+        ['衣服', '鞋子', '包包', '头饰'].map(function (t, i) {
           return '<button class="tab-btn ' + (wtab === i ? 'active' : '') + '" data-wtab="' + i + '">' + t + '</button>';
         }).join('') +
         '</div>' +
@@ -877,14 +1040,21 @@
           const equipped = (mapCat === 1 && save.wear_clothes === idx) || (mapCat === 2 && save.wear_shoes === idx) || (mapCat === 3 && save.wear_bag === idx) || (mapCat === 4 && save.acc_equipped === idx + 1);
           return '<button class="ds-btn row-btn ' + (equipped ? 'active' : '') + '" data-buy="' + mapCat + ':' + idx + '">' +
             '<span class="ico">' + it.ico + '</span>' +
-            '<span>' + it.name + '<br><small>' + (equipped ? '穿戴中' : (own ? '点击换上' : '去买 💰' + it.price)) + '</small></span></button>';
+            '<span style="flex:1;text-align:left">' + it.name + '<br><small>' + (equipped ? '穿戴中' : (own ? '点击换上' : '去买 💰' + it.price)) + '</small></span></button>';
         }).join('') +
+        '</div>' +
+        '<div class="card progress-wrap">' +
+        '<div class="row-between"><b>🎀 衣橱收集进度</b><span class="badge-pill owned">' + wOwned + '/18 · ' + wPct + '%</span></div>' +
+        '<div class="progress-bar"><i style="width:' + wPct + '%"></i></div>' +
+        '<div class="muted-text">当前搭配：' + D.ITEMS[1][save.wear_clothes || 0].name + ' · ' + D.ITEMS[2][save.wear_shoes || 0].name + ' · ' + D.ITEMS[3][save.wear_bag || 0].name + '</div>' +
         '</div>';
     } else if (st.ui_mode === 'decor') {
       const dtab = st.decor_tab || 0;
       const list = D.DECOR_ITEMS[dtab];
       const ownKey = dtab === 0 ? 'decor_wall_owned' : (dtab === 1 ? 'decor_rug_owned' : 'decor_prop_owned');
       const curKey = dtab === 0 ? 'decor_wall' : (dtab === 1 ? 'decor_rug' : 'decor_prop');
+      const ownedTotal = countBits(save.decor_wall_owned || 1, 3) + countBits(save.decor_rug_owned || 1, 3) + countBits(save.decor_prop_owned || 1, 3);
+      const dPct = Math.round((ownedTotal / 9) * 100);
       html = headerHtml('🏡 3×3×3 自由装修', 'main') +
         '<div class="tabs">' +
         D.DECOR_CATS.map(function (t, i) {
@@ -898,16 +1068,35 @@
           return '<button class="ds-btn ' + (eq ? 'active' : '') + '" data-decor="' + dtab + ':' + idx + '">' +
             '<span class="ico">' + it.ico + '</span>' + it.name + '<small>' + (eq ? '使用中' : (own ? '已拥有' : '💰' + it.price)) + '</small></button>';
         }).join('') +
+        '</div>' +
+        '<div class="card progress-wrap">' +
+        '<div class="row-between"><b>✨ 装饰收集进度</b><span class="badge-pill owned">' + ownedTotal + '/9 · ' + dPct + '%</span></div>' +
+        '<div class="progress-bar"><i style="width:' + dPct + '%"></i></div>' +
+        '<div class="muted-text">当前组合：' + D.DECOR_ITEMS[0][save.decor_wall || 0].name + ' + ' + D.DECOR_ITEMS[1][save.decor_rug || 0].name + ' + ' + D.DECOR_ITEMS[2][save.decor_prop || 0].name + '</div>' +
+        '</div>' +
+        '<div class="preset-row">' +
+        D.DECOR_PRESETS.map(function (pr, i) {
+          return '<button class="preset-btn" data-preset="' + i + '"><span style="font-size:18px">' + pr.ico + '</span><span>' + pr.name + '</span></button>';
+        }).join('') +
+        '</div>' +
+        '<div class="status-chip-strip">' +
+        '<span class="mini-badge">' + weatherLabel() + '</span>' +
+        '<span class="mini-badge wish">🌟 愿望：' + nextWishText() + '</span>' +
         '</div>';
     } else if (st.ui_mode === 'props') {
+      const pOwned = countBits(save.owned_props || 7, 8);
+      const pPct = Math.round((pOwned / 8) * 100);
       html = headerHtml('🎈 8 件趣味道具', 'main') +
         '<div class="btn-grid cols-2">' +
         D.ITEMS[5].map(function (it, idx) {
           const own = D.itemOwned(save, 5, idx);
           return '<button class="ds-btn row-btn" data-prop="' + idx + '">' +
-            '<span class="ico">' + it.ico + '</span><span>' + it.name + '<br><small>' + (own ? '点击玩耍' : '💰' + it.price + ' 解锁') + '</small></span></button>';
+            '<span class="ico">' + it.ico + '</span><span style="flex:1;text-align:left">' + it.name + '<br><small>' + (own ? '点击玩耍' : '💰' + it.price + ' 解锁') + '</small></span></button>';
         }).join('') +
-        '</div>';
+        '</div>' +
+        '<div class="card progress-wrap">' +
+        '<div class="row-between"><b>🎁 道具收集</b><span class="badge-pill owned">' + pOwned + '/8 · ' + pPct + '%</span></div>' +
+        '<div class="progress-bar"><i style="width:' + pPct + '%"></i></div></div>';
     } else if (st.ui_mode === 'bag') {
       html = headerHtml('🎒 随身小背包', 'more') +
         '<div class="btn-grid cols-2">' +
@@ -924,7 +1113,8 @@
         '<button class="ds-btn pink" data-fam="1"><span class="ico">🍰</span>吃甜点</button>' +
         '<button class="ds-btn sky" data-fam="2"><span class="ico">📸</span>拍全家福</button>' +
         '<button class="ds-btn mint" data-fam="3"><span class="ico">💰</span>领零花钱</button>' +
-        '</div>';
+        '</div>' +
+        '<div class="card center muted-text">爸爸 Seaven 和妈妈 公主 随时陪着哈哈宝贝长大 💖</div>';
     } else if (st.ui_mode === 'mailbox') {
       const m = D.getMail(st.mail_cursor, save);
       const claimed = (save.mail_gift >> st.mail_cursor) & 1;
@@ -944,19 +1134,15 @@
       save.mail_read |= (1 << st.mail_cursor);
       syncUnreadMail();
     } else if (st.ui_mode === 'candle') {
-      html = headerHtml('🕯️ 许愿大蜡烛', 'main') +
-        '<div class="card center">对着手机麦克风轻轻吹气，或点击下方按钮吹灭蜡烛！</div>' +
-        '<div class="mic-meter"><i style="width:' + Math.min(100, M.getLevel()) + '%"></i></div>' +
-        '<div class="btn-grid cols-2">' +
-        '<button class="ds-btn sky" id="btn-mic-candle"><span class="ico">🎤</span>' + (M.isActive() ? '麦克风监听中' : '开启麦克风吹气') + '</button>' +
-        '<button class="ds-btn pink" id="btn-blow-candle"><span class="ico">💨</span>按钮吹一口 (' + st.candle_stage + '/3)</button>' +
-        '</div>';
+      html = headerHtml('🕯️ 许愿大蜡烛 (' + st.candle_stage + '/3)', 'main') +
+        '<div class="card center">轻轻对着话筒吹气，或按住大按钮把蜡烛吹灭许个愿吧 ✨</div>' +
+        blowPanelHtml('iPhone 已关闭系统降噪，风声更灵敏！', 'btn-mic-candle', 'btn-hold-candle');
     } else if (st.ui_mode === 'gacha_menu' || st.ui_mode === 'gacha') {
       html = headerHtml('🔮 惊喜扭蛋机', 'more') +
         '<div class="card center">每次 <b>10 金币</b>，有机会抽出星空裙、毛衣、小礼服、零食大礼包！</div>' +
         '<button class="start-big-btn" id="btn-spin-gacha" style="width:100%">🎰 扭一颗惊喜蛋 (10币)</button>';
     } else if (st.ui_mode === 'doodle') {
-      html = headerHtml('🎨 涂鸦画板 (挂卧室墙!)', 'more') +
+      html = headerHtml('🎨 涂鸦画板', 'main') +
         '<div class="doodle-wrap">' +
         '<canvas id="doodle-canvas" width="24" height="16"></canvas>' +
         '<div class="palette-row">' +
@@ -964,18 +1150,20 @@
           const ci = i + 1;
           return '<span class="swatch ' + (!st.doodle_eraser && st.doodle_color === ci ? 'active' : '') + '" data-dcol="' + ci + '" style="background:' + c + '"></span>';
         }).join('') +
-        '<button class="back-btn" id="btn-doodle-erase">' + (st.doodle_eraser ? '✏️ 画笔' : '🧽 橡皮') + '</button>' +
+        '<button class="back-btn" id="btn-doodle-erase" style="min-width:72px">' + (st.doodle_eraser ? '✏️ 画笔' : '🧽 橡皮') + '</button>' +
         '</div>' +
-        '<div class="btn-grid cols-2" style="width:100%">' +
+        '<div class="btn-grid cols-3" style="width:100%">' +
         '<button class="ds-btn row-btn" id="btn-doodle-clear">🗑️ 清空</button>' +
-        '<button class="ds-btn row-btn pink" id="btn-doodle-save">🖼️ 挂上卧室墙</button>' +
+        '<button class="ds-btn row-btn sky" id="btn-doodle-export">💾 保存图片</button>' +
+        '<button class="ds-btn row-btn pink" id="btn-doodle-save">🖼️ 挂墙上</button>' +
         '</div></div>';
     } else if (st.ui_mode === 'album' || st.ui_mode === 'album_view') {
       if (st.ui_mode === 'album_view' && st.album_preview >= 0) {
         html = headerHtml('📸 拍立得大图', 'album') +
-          '<div class="card center"><b>' + D.ALBUM_ITEMS[st.album_preview].name + '</b><br><span class="muted-text">可在上方大屏欣赏回忆画面~</span></div>';
+          '<div class="card center"><b>' + D.ALBUM_ITEMS[st.album_preview].name + '</b><br><span class="muted-text">保存后可存入 iPhone 相册分享给家人 💖</span></div>' +
+          '<button class="ds-btn row-btn pink" id="btn-save-polaroid">💾 保存图片到 iPhone 相册</button>';
       } else {
-        html = headerHtml('📸 拍立得相册 & 日记', 'more') +
+        html = headerHtml('📸 拍立得相册 & 日记', 'main') +
           '<div class="tabs">' +
           '<button class="tab-btn ' + (st.album_tab === 0 ? 'active' : '') + '" data-atab="0">相册(8)</button>' +
           '<button class="tab-btn ' + (st.album_tab === 1 ? 'active' : '') + '" data-atab="1">滚动日记</button>' +
@@ -1007,11 +1195,15 @@
               return '<div class="stamp-cell ' + (got ? 'got' : '') + '"><span class="st-ico">' + (got ? sp.ico : '▫️') + '</span>' + sp.name + '</div>';
             }).join('') + '</div>');
     } else if (st.ui_mode === 'wishes') {
+      const doneCnt = countBits(save.wish_done_mask || 0, 3);
       html = headerHtml('🌟 每日愿望', 'more') +
         D.WISHES.map(function (w, i) {
           const done = (save.wish_done_mask >> i) & 1;
           return '<div class="mail-item ' + (!done ? 'unread' : '') + '"><span>' + (done ? '✅' : '⭐') + ' ' + w + '</span><span class="badge-pill ' + (done ? 'owned' : '') + '">' + (done ? '已完成' : '+12币') + '</span></div>';
-        }).join('');
+        }).join('') +
+        '<div class="card progress-wrap">' +
+        '<div class="row-between"><b>今日完成度</b><span class="badge-pill owned">' + doneCnt + '/3</span></div>' +
+        '<div class="progress-bar"><i style="width:' + Math.round((doneCnt / 3) * 100) + '%"></i></div></div>';
     } else if (st.ui_mode === 'settings') {
       html = headerHtml('⚙️ 设置与存档备份', 'more') +
         '<div class="card">' +
@@ -1025,7 +1217,11 @@
         '<button class="ds-btn row-btn mint" id="btn-export">📤 导出 JSON</button>' +
         '<button class="ds-btn row-btn sky" id="btn-import">📥 导入 JSON</button>' +
         '</div>' +
-        '<button class="ds-btn row-btn" id="btn-test-voice">🗣️ 试听哈哈原声</button>';
+        '<div class="btn-grid cols-2">' +
+        '<button class="ds-btn row-btn" id="btn-test-voice">🗣️ 试听哈哈原声</button>' +
+        '<button class="ds-btn row-btn lav" id="btn-open-bye">🌙 晚安谢幕</button>' +
+        '</div>' +
+        '<div class="card muted-text center">存档已自动双备份至本机（兼容旧版存档）。</div>';
     }
 
     botScreen.innerHTML = html;
@@ -1046,7 +1242,6 @@
       go('main');
     };
     bind('[data-go]', function (el) { go(el.getAttribute('data-go')); });
-    bind('[data-furn]', function (el) { furnInteract(parseInt(el.getAttribute('data-furn'), 10)); });
     bind('[data-feed]', function (el) { feed(parseInt(el.getAttribute('data-feed'), 10)); });
     bind('[data-eatstyle]', function (el) { st.eat_style = parseInt(el.getAttribute('data-eatstyle'), 10); renderUI(); });
     bind('[data-shoptab]', function (el) { st.shop_tab = parseInt(el.getAttribute('data-shoptab'), 10); renderUI(); });
@@ -1070,69 +1265,113 @@
       } else if (save.coins >= it.price) {
         save.coins -= it.price; save[ownKey] |= (1 << idx); save[curKey] = idx; A.playSfx('register'); showToast('解锁并换上「' + it.name + '」!');
       } else { A.playSfx('soft_err'); showToast('金币不够啦~'); }
-      checkStamps(); persist(); renderUI();
+      checkStamps(); autoSave(true); renderUI();
+    });
+    bind('[data-preset]', function (el) {
+      const pr = D.DECOR_PRESETS[parseInt(el.getAttribute('data-preset'), 10)];
+      const needWall = pr.wall === 0 || ((save.decor_wall_owned >> pr.wall) & 1);
+      const needRug = pr.rug === 0 || ((save.decor_rug_owned >> pr.rug) & 1);
+      const needProp = pr.prop === 0 || ((save.decor_prop_owned >> pr.prop) & 1);
+      if (needWall && needRug && needProp) {
+        save.decor_wall = pr.wall; save.decor_rug = pr.rug; save.decor_prop = pr.prop;
+        A.playSfx('win'); showToast('已一键切换「' + pr.name + '」套装!');
+        autoSave(true); renderUI();
+      } else {
+        A.playSfx('soft_err');
+        showToast('「' + pr.name + '」套装还有未解锁装饰哦，点上方卡片解锁~');
+      }
     });
     bind('[data-prop]', function (el) {
       const idx = parseInt(el.getAttribute('data-prop'), 10);
       if (D.itemOwned(save, 5, idx)) {
         st.prop_anim_id = idx; st.prop_anim_timer = 150; st.scene = 0; bounce('small'); logEvent(15); A.playSfx('win');
         showToast('正在玩「' + D.ITEMS[5][idx].name + '」!');
+        autoSave();
         go('main', true);
       } else { buyItem(5, idx); }
     });
     bind('[data-fam]', function (el) { familyAct(parseInt(el.getAttribute('data-fam'), 10)); });
     bind('[data-kinder]', function (el) { st.kinder_act = parseInt(el.getAttribute('data-kinder'), 10); A.playSfx('click'); renderUI(); });
     bind('[data-rps]', function (el) {
+      if (st.rps.anim > 0) return;
       const p = parseInt(el.getAttribute('data-rps'), 10);
-      const c = Math.floor(Math.random() * 3);
-      const names = ['石头', '剪刀', '布'];
-      if (p === c) { st.rps.msg = '平局！都出了' + names[p]; A.playSfx('click'); }
-      else if ((p + 1) % 3 === c) { save.coins += 6; save.game_wins++; st.rps.msg = '赢啦！' + names[p] + '赢' + names[c] + ' +6币'; A.playSfx('win'); A.playVoice('win'); }
-      else { st.rps.msg = '差一点！电脑出了' + names[c]; A.playSfx('soft_err'); }
-      persist(); renderUI();
+      A.playSfx('click');
+      st.rps.anim = 22;
+      st.rps.msg = '石头剪刀——布！';
+      renderUI();
+      setTimeout(function () {
+        const c = Math.floor(Math.random() * 3);
+        const names = ['石头', '剪刀', '布'];
+        st.rps.p = p; st.rps.c = c; st.rps.anim = 0;
+        if (p === c) {
+          st.rps.msg = '🤝 平局！都出了' + names[p];
+          A.playSfx('click');
+        } else if ((p + 1) % 3 === c) {
+          save.coins += 6; save.game_wins++;
+          st.rps.msg = '🎉 赢啦！' + names[p] + '赢' + names[c] + ' +6币';
+          burst(76, 92, 'star', 10, '#FFD166');
+          A.playSfx('win'); A.playVoice('win');
+        } else {
+          st.rps.msg = '😊 差一点！对手出了' + names[c];
+          A.playSfx('soft_err');
+        }
+        autoSave(); renderUI();
+      }, 360);
     });
     bind('[data-dcol]', function (el) { st.doodle_eraser = false; st.doodle_color = parseInt(el.getAttribute('data-dcol'), 10); renderUI(); });
-    bind('[data-bgm]', function (el) { save.bg_mode = parseInt(el.getAttribute('data-bgm'), 10); syncTod(); persist(); renderUI(); });
+    bind('[data-bgm]', function (el) { save.bg_mode = parseInt(el.getAttribute('data-bgm'), 10); syncTod(); autoSave(); renderUI(); });
 
     const on = function (id, fn) { const el = document.getElementById(id); if (el) el.onclick = fn; };
     on('btn-sleep', toggleSleep);
-    on('btn-quick-clean', function () { st.scrub_progress = 99; doScrub(128, 128); });
-    on('btn-quick-bath', function () { st.scrub_progress = 99; doScrub(128, 128); });
-    on('btn-mic-bath', function () {
-      M.start(function () { st.scrub_progress += 35; doScrub(128, 110); }).then(function (ok) {
-        showToast(ok ? '麦克风已开启，轻轻吹泡泡吧！' : '当前无法使用麦克风，点按钮吹泡泡即可~');
-        renderUI();
-      });
-    });
-    on('btn-slide', function () { save.mood = clamp(save.mood + 10, 0, 100); bounce('big'); burst(60, 110, 'star', 8, '#FFD166'); A.playVoice('park_slide'); say('咻——滑滑梯真好玩！'); });
-    on('btn-seesaw', function () { st.park_act = 2; save.mood = clamp(save.mood + 10, 0, 100); bounce('small'); A.playVoice('park_seesaw'); say('跷跷板一高一低~'); });
+    on('btn-quick-clean', function () { st.scrub_progress = 99; doScrub(110, 128); });
+    on('btn-quick-bath', function () { st.scrub_progress = 99; doScrub(110, 128); });
+    on('btn-slide', function () { save.mood = clamp(save.mood + 10, 0, 100); bounce('big'); burst(60, 110, 'star', 8, '#FFD166'); A.playVoice('park_slide'); say('咻——滑滑梯真好玩！'); autoSave(); });
+    on('btn-seesaw', function () { st.park_act = 2; save.mood = clamp(save.mood + 10, 0, 100); bounce('small'); A.playVoice('park_seesaw'); say('跷跷板一高一低~'); autoSave(); });
     on('btn-scooter', startScooter);
     on('btn-scooter-jump', function () { if (st.scooter.y <= 2) st.scooter.vy = 5.4; A.playSfx('click'); });
     on('btn-catch', startCatch);
-    on('btn-catch-l', function () { st.catchGame.x = clamp(st.catchGame.x - 26, 24, 232); });
-    on('btn-catch-r', function () { st.catchGame.x = clamp(st.catchGame.x + 26, 24, 232); });
+    on('btn-catch-l', function () { st.catchGame.x = clamp(st.catchGame.x - 28, 24, 232); });
+    on('btn-catch-r', function () { st.catchGame.x = clamp(st.catchGame.x + 28, 24, 232); });
     on('btn-kinder-act', kinderAction);
     on('btn-roll-dice', function () {
-      const p = 1 + Math.floor(Math.random() * 6), c = 1 + Math.floor(Math.random() * 6);
-      if (p > c) { save.coins += 8; st.dice.msg = '你 ' + p + ' vs 电脑 ' + c + '，赢了 +8币！'; A.playSfx('win'); }
-      else if (p === c) { st.dice.msg = '都是 ' + p + ' 点，平局！'; A.playSfx('click'); }
-      else { st.dice.msg = '你 ' + p + ' vs 电脑 ' + c + '，下次再来~'; A.playSfx('soft_err'); }
-      persist(); renderUI();
+      if (st.dice.anim > 0) return;
+      A.playSfx('click');
+      st.dice.anim = 26;
+      st.rps.lastBadge = '';
+      st.dice.msg = '骰子滚动中...';
+      renderUI();
+      setTimeout(function () {
+        const p = 1 + Math.floor(Math.random() * 6), c = 1 + Math.floor(Math.random() * 6);
+        st.dice.p = p; st.dice.c = c; st.dice.anim = 0;
+        if (p > c) {
+          save.coins += 8;
+          st.dice.msg = '🎉 你 ' + p + ' 点 vs 对手 ' + c + ' 点，赢了 +8币！';
+          burst(82, 96, 'star', 10, '#FFD166');
+          A.playSfx('win');
+        } else if (p === c) {
+          st.dice.msg = '🤝 都是 ' + p + ' 点，平局！';
+          A.playSfx('click');
+        } else {
+          st.dice.msg = '😊 你 ' + p + ' 点 vs 对手 ' + c + ' 点，下次再来~';
+          A.playSfx('soft_err');
+        }
+        autoSave(); renderUI();
+      }, 460);
     });
     on('btn-use-med', function () {
-      if (save.bag_med > 0) { save.bag_med--; save.sick = false; save.health = 100; A.playVoice('sick_med'); showToast('喝下小药水，元气满满！'); persist(); renderUI(); }
+      if (save.bag_med > 0) { save.bag_med--; save.sick = false; save.health = 100; A.playVoice('sick_med'); showToast('喝下小药水，元气满满！'); autoSave(); renderUI(); }
       else { A.playSfx('soft_err'); showToast('没有药水啦，去超市买吧~'); }
     });
     on('btn-use-ball', function () {
-      if (save.bag_toy > 0) { save.mood = clamp(save.mood + 12, 0, 100); bounce('big'); A.playVoice('ball_play'); say('一起拍皮球咯！'); persist(); }
+      if (save.bag_toy > 0) { save.mood = clamp(save.mood + 12, 0, 100); bounce('big'); A.playVoice('ball_play'); say('一起拍皮球咯！'); autoSave(); }
     });
-    on('btn-mail-prev', function () { st.mail_cursor = (st.mail_cursor - 1 + save.mail_count) % save.mail_count; renderUI(); });
-    on('btn-mail-next', function () { st.mail_cursor = (st.mail_cursor + 1) % save.mail_count; renderUI(); });
+    on('btn-mail-prev', function () { st.mail_cursor = (st.mail_cursor - 1 + save.mail_count) % save.mail_count; autoSave(); renderUI(); });
+    on('btn-mail-next', function () { st.mail_cursor = (st.mail_cursor + 1) % save.mail_count; autoSave(); renderUI(); });
     on('btn-mail-new', function () {
       if (save.mail_count < 50) save.mail_count++;
       st.mail_cursor = save.mail_count - 1;
       showToast('叮咚！收到一封新来信啦 💌');
-      persist(); renderUI();
+      autoSave(true); renderUI();
     });
     on('btn-claim-gift', function () {
       save.mail_gift |= (1 << st.mail_cursor);
@@ -1141,54 +1380,103 @@
       A.playSfx('register');
       A.playVoice('gift');
       showToast('拆开信箱礼物 +8 金币！');
-      persist(); renderUI();
+      autoSave(true); renderUI();
     });
     on('btn-open-candle', function () { st.candle_stage = 0; go('candle'); });
-    on('btn-blow-candle', blowCandleStep);
-    on('btn-mic-candle', function () {
-      M.start(function () { blowCandleStep(); }).then(function (ok) {
-        showToast(ok ? '对着麦克风吹一口气吧！' : '麦克风不可用，点按钮也能吹灭~');
-        renderUI();
-      });
-    });
     on('btn-spin-gacha', spinGacha);
     on('btn-doodle-erase', function () { st.doodle_eraser = !st.doodle_eraser; renderUI(); });
-    on('btn-doodle-clear', function () { save.doodle.fill(0); renderUI(); });
+    on('btn-doodle-clear', function () { save.doodle.fill(0); autoSave(); renderUI(); });
+    on('btn-doodle-export', function () {
+      const c = R.exportDoodleCanvas(save);
+      shareOrDownloadCanvas(c, 'HaHaBaby_Doodle.png', '哈哈宝贝的小涂鸦');
+    });
     on('btn-doodle-save', function () {
       save.doodle_saved = true;
       addSkillXp(2, 4);
       unlockAlbum(5);
       A.playSfx('win');
       showToast('涂鸦已挂在卧室墙上啦！艺术技能+4');
-      persist(); go('main');
+      autoSave(true); go('main');
+    });
+    on('btn-save-polaroid', function () {
+      R.render(topCanvas, st);
+      shareOrDownloadCanvas(topCanvas, 'HaHaBaby_Polaroid.png', '哈哈宝贝拍立得');
     });
     on('btn-export', function () { S.exportJson(save); showToast('已导出 JSON 备份文件！'); });
     on('btn-import', function () { importFile.click(); });
     on('btn-test-voice', function () { A.playVoice('welcome'); showToast('正在播放哈哈真实原声~'); });
+    on('btn-open-bye', function () {
+      S.flush(save);
+      M.stop();
+      updateMicMeter(0);
+      A.fadeOutMusic(0.8);
+      go('bye');
+      setTimeout(function () { A.playVoice('bye'); }, 180);
+    });
+
+    // Wire iPhone-friendly Blow Controls wherever present
+    if (st.ui_mode === 'feed') wireBlowControls('btn-mic-feed', 'btn-hold-feed', coolFoodStep);
+    if (st.ui_mode === 'bath') wireBlowControls('btn-mic-bath', 'btn-hold-bath', function () { doScrub(110, 120); doScrub(118, 114); });
+    if (st.ui_mode === 'candle') wireBlowControls('btn-mic-candle', 'btn-hold-candle', blowCandleStep);
+
     const vs = document.getElementById('vol-slider');
-    if (vs) vs.oninput = function () { A.setVolume(vs.value / 100); save.bgm_vol = Number(vs.value); };
+    if (vs) vs.oninput = function () { A.setVolume(vs.value / 100); save.bgm_vol = Number(vs.value); autoSave(); };
   }
 
-  // Quick bottom trim & mute controls
+  // Top Mute & 4-Slot Large Bottom Dock
   mutePill.onclick = function () {
     A.unlock();
     const nm = !A.isMuted();
     A.setMuted(nm);
+    save.muted = nm;
     mutePill.classList.toggle('muted', nm);
     mutePill.textContent = nm ? '✕' : '♪';
+    autoSave();
     showToast(nm ? '已静音' : '已开启声音');
   };
-  document.getElementById('btn-home-quick').onclick = function () { go('main'); };
-  document.getElementById('btn-save-quick').onclick = function () { persist(); A.playSfx('coin'); showToast('进度已安全保存！'); };
-  document.getElementById('btn-bye-quick').onclick = function () { persist(); A.playVoice('bye'); go('bye'); };
+  dockHome.onclick = function () { go('main'); };
+  dockPark.onclick = function () { go('park'); };
+  dockShop.onclick = function () { go('shop'); };
+  dockLamp.onclick = function () { A.unlock(); toggleLamp(); };
+
   importFile.onchange = function (e) {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
     S.importJson(f, function (ok, data) {
-      if (ok) { Object.assign(save, data); showToast('存档导入成功！'); renderUI(); }
+      if (ok) { Object.assign(save, data); showToast('存档导入成功！'); updateHinge(); syncDock(); renderUI(); }
       else showToast('存档文件格式无效哦~');
     });
   };
+
+  // Dismissible First-Time Safari Install Tip
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  if (isIos && !isStandalone && !localStorage.getItem('HaHaPet_tip_off')) {
+    safariTip.classList.remove('hidden');
+  }
+  safariTipClose.onclick = function () {
+    safariTip.classList.add('hidden');
+    try { localStorage.setItem('HaHaPet_tip_off', '1'); } catch (e) {}
+  };
+
+  // Auto-save & Audio Recovery on background/pagehide
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      M.stop();
+      updateMicMeter(0);
+      stopHoldBlow();
+      S.flush(save);
+      A.suspendForBackground();
+    } else {
+      A.resumeFromBackground();
+      syncTod();
+    }
+  });
+  window.addEventListener('pagehide', function () {
+    M.stop();
+    stopHoldBlow();
+    S.flush(save);
+  });
 
   // Main 60fps loop
   function tick() {
@@ -1202,18 +1490,18 @@
     if (st.family_timer > 0) st.family_timer--;
     if (st.prop_anim_timer > 0) st.prop_anim_timer--;
     if (st.shop_receipt_timer > 0) st.shop_receipt_timer--;
+    if (st.dice && st.dice.anim > 0) st.dice.anim--;
+    if (st.rps && st.rps.anim > 0) st.rps.anim--;
     if (st.action_timer > 0) {
       st.action_timer--;
       if (st.action_timer === 0) st.action = null;
     }
 
-    // Weather rotation
     if (--st.weather_timer <= 0) {
       st.weather = Math.floor(Math.random() * 4);
       st.weather_timer = 1200 + Math.floor(Math.random() * 800);
     }
 
-    // Jump & elastic squash/stretch
     if (st.pet_jump_y > 0 || st.pet_jump_vy !== 0) {
       st.pet_jump_y += st.pet_jump_vy;
       st.pet_jump_vy -= 0.35;
@@ -1228,7 +1516,6 @@
       st.squash_sx = 1; st.squash_sy = 1;
     }
 
-    // Shop gravity drop physics
     if (st.shop_drop_timer > 0) {
       st.shop_drop_timer--;
       st.shop_drop_vy += 0.38;
@@ -1239,21 +1526,22 @@
       }
     }
 
-    // Sleep Zzz
+    if (st.ui_mode === 'bye' && st.frame % 20 === 0) {
+      st.particles.push({ x: 30 + Math.random() * 196, y: 185, vx: (Math.random() - 0.5) * 0.4, vy: -0.9, life: 95, kind: Math.random() < 0.5 ? 'heart' : 'star', color: Math.random() < 0.5 ? '#FF9AC0' : '#FFE066' });
+    }
     if (save.sleeping && st.frame % 48 === 0) {
       st.particles.push({ x: st.pet_x + 14, y: 108, vx: 0.25, vy: -0.5, life: 45, kind: 'zzz' });
     }
 
-    // Gentle autonomous wandering in bedroom
+    // Gentle autonomous wandering inside rug zone (keeps dining table & mailbox 100% clear!)
     if (st.ui_mode === 'main' && !save.sleeping && !st.action && st.family_timer === 0) {
       if (st.frame % 2 === 0) {
-        st.pet_x += st.pet_dir * 0.5;
-        if (st.pet_x > 176) st.pet_dir = -1;
-        if (st.pet_x < 80) st.pet_dir = 1;
+        st.pet_x += st.pet_dir * 0.4;
+        if (st.pet_x > 128) st.pet_dir = -1;
+        if (st.pet_x < 86) st.pet_dir = 1;
       }
     }
 
-    // Scooter minigame loop
     if (st.ui_mode === 'scooter') {
       const sc = st.scooter;
       sc.time--;
@@ -1264,7 +1552,7 @@
       sc.obs.forEach(function (o) {
         o.x -= 2.4;
         if (o.x < -20) o.x = 260 + Math.random() * 80;
-        if (o.x > 40 && o.x < 68 && sc.y < 14) { sc.score = Math.max(0, sc.score - 2); }
+        if (o.x > 40 && o.x < 68 && sc.y < 14) sc.score = Math.max(0, sc.score - 2);
       });
       sc.coins.forEach(function (c) {
         c.x -= 2.4;
@@ -1278,11 +1566,10 @@
         addSkillXp(1, 4);
         A.playSfx('win');
         showToast('滑板车结算！得分 ' + sc.score + ' 🎉');
-        persist(); go('park');
+        autoSave(true); go('park');
       }
     }
 
-    // Catch minigame loop
     if (st.ui_mode === 'catch') {
       const cg = st.catchGame;
       cg.time--;
@@ -1296,19 +1583,16 @@
         if (Math.abs(it.x - cg.x) < 24 && Math.abs(it.y - 134) < 22) {
           cg.score += 10; save.coins += 1; A.playSfx('coin'); burst(it.x, it.y, 'star', 4, '#FFD166');
           cg.items.splice(i, 1);
-        } else if (it.y > 192) {
-          cg.items.splice(i, 1);
-        }
+        } else if (it.y > 192) cg.items.splice(i, 1);
       }
       if (cg.time <= 0) {
         if (cg.score > save.catch_high_score) save.catch_high_score = cg.score;
         A.playSfx('win');
         showToast('接零食结束！得分 ' + cg.score);
-        persist(); go('park');
+        autoSave(true); go('park');
       }
     }
 
-    // Kindergarten oscillators
     if (st.ui_mode === 'kinder') {
       st.kinder_block_x += st.kinder_block_dir;
       if (st.kinder_block_x > 168 || st.kinder_block_x < 52) st.kinder_block_dir *= -1;
@@ -1316,14 +1600,12 @@
       if (st.kinder_beat_x > 206 || st.kinder_beat_x < 48) st.kinder_beat_dir *= -1;
     }
 
-    // Particles
     for (let i = st.particles.length - 1; i >= 0; i--) {
       const p = st.particles[i];
       p.x += p.vx; p.y += p.vy; p.life--;
       if (p.life <= 0) st.particles.splice(i, 1);
     }
 
-    // Gentle live decay every ~45 seconds (ZERO death rule!)
     decayAcc++;
     if (decayAcc >= 2700) {
       decayAcc = 0;
@@ -1334,7 +1616,7 @@
       } else {
         save.energy = clamp(save.energy + 6, 0, 100);
       }
-      persist();
+      autoSave();
     }
 
     R.render(topCanvas, st);
@@ -1352,6 +1634,7 @@
   applyOfflineDecay();
   syncTod();
   updateHinge();
+  syncDock();
   renderUI();
   tick();
 })();

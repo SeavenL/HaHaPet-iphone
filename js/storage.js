@@ -1,7 +1,27 @@
-/* HaHa Baby v9.0 - Persistent Dual-Backup Save System (localStorage + JSON Export/Import) */
+/* HaHa Baby v2 - Automatic Dual-Backup Save System (100% compatible with v9.0 saves) */
 window.HAHA_STORAGE = (function () {
   const SAVE_KEY = 'HaHaPet_v9_sav';
   const BAK_KEY = 'HaHaPet_v9_bak';
+
+  let saveTimer = null;
+  let pendingData = null;
+  let statusResetTimer = null;
+
+  function setStatus(state) {
+    const dot = document.getElementById('save-dot');
+    const badge = document.getElementById('save-badge');
+    if (statusResetTimer) clearTimeout(statusResetTimer);
+    if (state === 'saving') {
+      if (dot) dot.classList.add('saving');
+      if (badge) { badge.textContent = '自动保存中'; badge.classList.add('saving'); }
+    } else if (state === 'saved') {
+      if (dot) dot.classList.remove('saving');
+      if (badge) { badge.textContent = '已保存'; badge.classList.remove('saving'); }
+    } else if (state === 'error') {
+      if (dot) dot.classList.remove('saving');
+      if (badge) { badge.textContent = '待重试'; badge.classList.remove('saving'); }
+    }
+  }
 
   function defaultSave() {
     const doodle = new Array(24 * 16).fill(0);
@@ -118,22 +138,42 @@ window.HAHA_STORAGE = (function () {
   }
 
   function save(data) {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    pendingData = null;
     try {
+      setStatus('saving');
       data.last_ts = Date.now();
       const payload = Object.assign({}, data);
       payload._chk = checksum(payload);
       const s = JSON.stringify(payload);
       localStorage.setItem(SAVE_KEY, s);
       localStorage.setItem(BAK_KEY, s);
-      const dot = document.getElementById('save-dot');
-      if (dot) {
-        dot.classList.add('saving');
-        setTimeout(function () { dot.classList.remove('saving'); }, 400);
-      }
+      statusResetTimer = setTimeout(function () { setStatus('saved'); }, 260);
       return true;
     } catch (e) {
+      setStatus('error');
       return false;
     }
+  }
+
+  function scheduleSave(data, delayMs) {
+    pendingData = data;
+    setStatus('saving');
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      saveTimer = null;
+      if (pendingData) save(pendingData);
+    }, delayMs || 150);
+  }
+
+  function flush(data) {
+    if (pendingData || data) {
+      return save(pendingData || data);
+    }
+    return false;
   }
 
   function load() {
@@ -156,7 +196,7 @@ window.HAHA_STORAGE = (function () {
     a.href = url;
     const d = new Date();
     const stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
-    a.download = 'HaHaBaby_v9_backup_' + stamp + '.json';
+    a.download = 'HaHaBaby_v2_backup_' + stamp + '.json';
     document.body.appendChild(a);
     a.click();
     setTimeout(function () {
@@ -186,5 +226,5 @@ window.HAHA_STORAGE = (function () {
     return fresh;
   }
 
-  return { defaultSave, save, load, exportJson, importJson, resetAll };
+  return { defaultSave, save, scheduleSave, flush, load, exportJson, importJson, resetAll };
 })();
